@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-256.png">
 <link rel="apple-touch-icon" href="icon-256.png">
-<script>window.AP_WEB = {version: "1.16.1"};</script>
+<script>window.AP_WEB = {version: "1.17.0"};</script>
 <title>Arbeitsplaner</title>
 <style>
 @font-face{font-family:"Inter";src:url("fonts/inter.woff2") format("woff2");font-weight:100 900;font-display:swap}
@@ -906,6 +906,16 @@ button.hm-wrow:hover span{color:var(--accent-text)}
 .lv-table > header .btn{height:36px}
 .lv-side .yr .sq-btn:disabled{opacity:.3;pointer-events:none}
 .lv-seg{flex-wrap:wrap}
+.fld-row:has(.lv-time){grid-template-columns:1fr}
+.lv-time label input:not([type=radio]):not([type=checkbox]){padding:0 12px}
+.lv-time{display:flex;align-items:center;gap:8px;min-width:0}
+.lv-time label{flex:1;min-width:0;display:flex;align-items:center;gap:6px}
+.lv-time label input{width:100%;min-width:0}
+.lv-time em{font-style:normal;font-size:12.5px;color:var(--fg-2);text-transform:none;letter-spacing:0}
+.lv-time .seg{flex:none;background:var(--card-2)}
+.lv-time .seg button{width:34px;padding:0;justify-content:center;font-size:17px}
+.lv-inc{color:var(--accent-text)}
+@media (max-width:639px){ .lv-card header{flex-wrap:wrap;row-gap:8px} .lv-card header .sp{flex:1 1 0} .lv-card header .btn{padding:0 10px;font-size:12.5px} .lv-card header .btn .i{display:none} }
 .lv-seg.lv-acc{margin-top:0}
 .lv-seg.lv-acc button{font-size:13px}
 .modal.wide{width:min(1000px,100%)}
@@ -2831,7 +2841,7 @@ function renderHome() {
   const stat = (view, icon, label, val, sub, extra = '') => `<button class="hm-stat" data-act="view" data-view="${view}"><span class="lab">${icon}${Array.isArray(label) ? `<span class="hl">${label[0]}</span><span class="hs">${label[1]}</span>` : label}</span><span class="val">${val}</span>${sub ? `<span class="hs-sub">${sub}</span>` : ''}${extra}</button>`;
   const stats = `<div class="hm-stats">
     ${stat('leave', '', ['Urlaub verfügbar', 'Urlaub'], hasLeave ? `<b class="u">${fmtDays(u.avail)}</b><span>${u.avail === 1 ? 'Tag' : 'Tage'}</span>` : '<b class="u">–</b>', hasLeave ? (u.planned ? `nach Planung: ${fmtDays(u.after)} Tage` : 'nichts geplant') : 'noch nicht eingetragen', emb('urlaub', 'hs-emb'))}
-    ${stat('leave', '', 'Überstunden', `<b class="${o.saldo < 0 ? 'neg' : 'h'}">${signed(o.saldo, fmtH) || '0,0'}</b><span>Std.</span>`, `≈ ${fmtNum(o.saldo / hoursPerDay(), 1)} Diensttage`, emb('ueberstunden', 'hs-emb'))}
+    ${stat('leave', '', 'Überstunden', `<b class="${o.saldo < 0 ? 'neg' : 'h'}">${signed(o.saldo, fmtH) || '0:00'}</b><span>Std.</span>`, `≈ ${fmtNum(o.saldo / hoursPerDay(), 1)} Diensttage`, emb('ueberstunden', 'hs-emb'))}
   </div>`;
 
   // Noch zu erledigen: alle offenen Aufgaben, nach Priorität (innerhalb: überfällig, dann nach Datum)
@@ -3096,6 +3106,8 @@ const LT = {
   kind_spar: {acc: 'kind', kind: 'kind', name: 'Angespart', badge: 'Kind-Konto', c: '#E879A9', sign: 1, credit: true},
   kind_ent: {acc: 'kind', kind: 'kind', name: 'Tage aus Kind-Konto', badge: 'Kind-Konto', cal: 'Kind-Konto', c: '#E879A9', sign: -1, range: true},
   ue_stand: {acc: 'ueber', kind: 'ueber', name: 'Stand Überstunden', badge: 'Überstunden', c: '#6CB4EE', sign: 1, credit: true, stand: true},
+  ue_rest: {acc: 'ueber', kind: 'ueber', name: 'Übertrag aus Vorjahr', badge: 'Überstunden', c: '#6CB4EE', sign: 1, credit: true, stand: true},
+  ue_korr: {acc: 'ueber', kind: 'ueber', name: 'Zeitkorrektur', badge: 'Zeitkorrektur', c: '#8FA8F0', sign: 1, credit: true},
   zugang: {acc: 'ueber', kind: 'ueber', name: 'Aufbau Überstunden', badge: 'Überstunden', cal: 'Überstunden', c: '#6CB4EE', sign: 1},
   abbau: {acc: 'ueber', kind: 'ueber', name: 'Abbau Überstunden', badge: 'Überstunden', cal: 'Abbau Überstunden', c: '#6CB4EE', sign: -1, range: true},
   fvd_stand: {acc: 'fvd', kind: 'fvd', name: 'Stand FvD', badge: 'FvD', c: '#4FB8A9', sign: 1, credit: true, stand: true},
@@ -3110,7 +3122,8 @@ const hoursPerDay = () => +appSet().hoursPerDay || 8;
 const yearDays = () => +appSet().leaveDays || 30;
 const fmtNum = (n, dec = 1) => (Math.round(n * 10 ** dec) / 10 ** dec).toFixed(dec).replace('.', ',');
 const fmtDays = n => (n < 0 ? '−' : '') + String(Math.abs(Math.round(n * 10) / 10)).replace('.', ',');
-const fmtH = n => fmtNum(n, 1);
+const fmtH = n => { const m = Math.round(Math.abs(n) * 60); return (n < 0 && m ? '−' : '') + Math.floor(m / 60) + ':' + pad(m % 60); };
+const roundMin = h => Math.round(h * 60) / 60;
 const signed = (n, f) => (n > 0 ? '+' : n < 0 ? '−' : '') + f(Math.abs(n));
 const dmy = k => { const [y, m, d] = k.split('-'); return `${d}.${m}.${y}`; };
 const dm = k => { const [, m, d] = k.split('-'); return `${d}.${m}.`; };
@@ -3152,7 +3165,7 @@ function accAt(acc, k, Y = null, credAlways = false) {
     if (sign > 0 && t.credit) { if (credAlways || e.from <= k) v += leaveAmount(e); continue; }
     v += sign * partUntil(e, k);
   }
-  return v;
+  return acc === 'ueber' ? roundMin(v) : v;
 }
 // Kind-Konto: Tage je Herkunftsjahr. Ein Stand setzt nur sein Jahr neu; Entnahmen gehen vom gewählten Jahr ab
 // (ohne Angabe vom ältesten Jahr mit Resttagen).
@@ -3201,8 +3214,8 @@ function leaveStats(Y) {
 const prevDay = k => dkey(addDays(parseKey(k), -1));
 function overtimeUntil(k, inclusive = true) { return accAt('ueber', inclusive ? k : prevDay(k)); }
 function overtimeStats(Y) {
-  const td = todayKey(); const r = {saldo: accAt('ueber', td), all: accAt('ueber', '9999-12-31'), plus: 0, minus: 0, count: 0, months: [], has: leaveAll().some(e => LT[e.type].acc === 'ueber')};
-  for (const e of leaveAll()) if (LT[e.type].acc === 'ueber' && leaveYear(e) === Y) { r.count++; const h = +e.hours || 0; if (e.type === 'zugang') r.plus += h; else if (e.type === 'abbau') r.minus += h; }
+  const td = todayKey(); const r = {saldo: accAt('ueber', td), all: accAt('ueber', '9999-12-31'), plus: 0, minus: 0, korr: 0, count: 0, months: [], has: leaveAll().some(e => LT[e.type].acc === 'ueber')};
+  for (const e of leaveAll()) if (LT[e.type].acc === 'ueber' && leaveYear(e) === Y) { r.count++; const h = +e.hours || 0; if (e.type === 'zugang') r.plus += h; else if (e.type === 'abbau') r.minus += h; else if (e.type === 'ue_korr') r.korr += h; }
   const now = new Date(); const lastM = Y < now.getFullYear() ? 11 : Y > now.getFullYear() ? -1 : now.getMonth();
   for (let m = 0; m <= lastM; m++) r.months.push({m, v: overtimeUntil(dkey(new Date(Y, m + 1, 0)))});
   return r;
@@ -3217,6 +3230,9 @@ function sonderStats(Y) {
   r.has = leaveAll().some(e => leaveYear(e) === Y && LT[e.type].kind === 'sonder');
   return r;
 }
+// Letzter Stand eines Kontos und die Buchungen davor, die er ersetzt
+function lastStand(acc, Y = null) { return leaveAll().filter(e => LT[e.type].acc === acc && LT[e.type].stand && (Y == null || leaveYear(e) === Y)).sort(lvOrder).pop() || null; }
+function inStand(e, Y = null) { return lvEffects(e).some(([acc]) => { if (acc === 'kind') return false; const st = lastStand(acc, LV_PER_YEAR.has(acc) ? leaveYear(e) : null); return !!st && st.id !== e.id && lvOrder(e, st) < 0; }); }
 // Buchungen eines Jahres mit laufendem Stand des jeweiligen Kontos
 function leaveRows(Y) {
   const run = new Map(), kb = new Map(), out = [];
@@ -3245,6 +3261,8 @@ function leaveSub(e) {
   const t = LT[e.type], td = todayKey(), parts = [], Y = leaveYear(e);
   if (e.type === 'u_stand') parts.push(`Stand zu Tagesbeginn · Rest ${Y}: ${fmtDays(+e.days || 0)}${+e.carry ? ` · Übertrag ${Y - 1}: ${fmtDays(+e.carry)}` : ''}`);
   else if (e.type === 'ue_stand' || e.type === 'fvd_stand') parts.push('Stand zu Tagesbeginn');
+  else if (e.type === 'ue_rest') parts.push(`Anfangsstand ${Y} aus ${Y - 1}`);
+  else if (e.type === 'ue_korr') parts.push(`gilt ab ${dmy(e.from)}${e.createdAt ? ` · eingetragen am ${dmy(dkey(new Date(e.createdAt)))}` : ''}`);
   else if (e.type === 'betr_stand' || e.type === 'kk_stand') parts.push(`bis dahin in ${Y} genommen`);
   else if (e.type === 'kind_stand') parts.push(`Tage aus ${kindOrigin(e)} · Stand`);
   else if (e.type === 'kind_spar') parts.push(`aus Jahresurlaub ${Y} angespart`);
@@ -3258,13 +3276,14 @@ function leaveSub(e) {
     if (e.type === 'kind_ent') parts.push(e.origin ? `von ${e.origin}` : 'vom ältesten Jahr');
   }
   if (e.from > td && !t.credit) parts.push('geplant');
+  if (inStand(e)) parts.push('im Stand enthalten');
   return parts.join(' · ');
 }
 function leaveRowHtml({e, saldo}) {
   const t = LT[e.type], n = leaveAmount(e), td = todayKey(), plan = e.from > td && !t.credit;
   const unit = lvHours(e) ? ' h' : ' T', f = lvHours(e) ? fmtH : fmtDays;
   const amt = (t.stand || e.type === 'kind_stand') ? `<span class="neu">= ${lvHours(e) ? signed(n, fmtH) || '0,0' : fmtDays(standVal(e))}${unit}</span>`
-    : t.sign ? `<span class="${t.sign > 0 ? (t.acc === 'betreuung' || t.acc === 'kindkrank' ? 'su' : 'pos') : 'neg'}">${signed(t.sign * n, f)}${unit}</span>` : `<span class="neu">${fmtDays(n)}${unit}</span>`;
+    : t.sign ? `<span class="${t.sign * n > 0 ? (t.acc === 'betreuung' || t.acc === 'kindkrank' ? 'su' : 'pos') : 'neg'}">${signed(t.sign * n, f)}${unit}</span>` : `<span class="neu">${fmtDays(n)}${unit}</span>`;
   const sal = saldo == null ? '<span class="muted">–</span>' : (lvHours(e) ? fmtH(saldo) + ' h' : fmtDays(saldo) + ' T');
   return `<button class="lv-row ${plan ? 'plan' : ''}" data-act="lv-edit" data-id="${e.id}"><span class="c-date">${dmy(e.from)}</span><span class="c-type"><span class="lbadge" style="--c:${t.c}">${t.badge}</span></span><span class="c-desc"><b>${esc(e.title || t.name)}</b><small>${esc(leaveSub(e))}</small></span><span class="c-amt">${amt}</span><span class="c-sal">${sal}</span></button>`;
 }
@@ -3302,7 +3321,11 @@ function renderLeave() {
   const hints = [];
   if (!u.has) hints.push(`<button class="lv-hint" data-act="lv-new" data-v="u_stand">${ic('plus')}Aktuellen Stand Resturlaub eintragen</button>`, `<button class="lv-hint" data-act="lv-anspruch">${ic('plus')}Jahresanspruch ${Y} eintragen (${yearDays()} Tage)</button>`);
   if (Y - 1 >= LV_MIN_YEAR && !u.rest && !u.stand) { const p = leaveStats(Y - 1); if (p.has && p.after > 0) hints.push(`<button class="lv-hint" data-act="lv-rest" data-v="${p.after}">${ic('plus')}Rest aus ${Y - 1} übernehmen (${fmtDays(p.after)} Tage)</button>`); }
+  const uSt = lastStand('urlaub', Y), oSt = lastStand('ueber');
+  const oInc = oSt ? leaveAll().filter(e => LT[e.type].acc === 'ueber' && inStand(e)).length : 0;
+  const uInc = uSt ? leaveAll().filter(e => leaveYear(e) === Y && lvEffects(e).some(x => x[0] === 'urlaub') && inStand(e)).length : 0;
   const uFoot = [u.stand ? `Stand vom ${dmy(u.stand.from)} – genommen und geplant zählt ab dann` : 'Schraffiert = geplant, noch nicht genommen'];
+  if (uInc) uFoot.push(`<span class="lv-inc">${uInc} ${uInc === 1 ? 'Buchung' : 'Buchungen'} vor dem ${dmy(uSt.from)} ${uInc === 1 ? 'steckt' : 'stecken'} im Stand und ${uInc === 1 ? 'wird' : 'werden'} nicht extra gerechnet.</span> Soll alles einzeln zählen, lösche den Stand.`);
   if (u.carryTotal) uFoot.push(`Davon Übertrag aus ${Y - 1} noch übrig: ${fmtDays(u.carryLeft)} ${tageW(u.carryLeft)} <span class="muted">(wird zuerst verbraucht)</span>`);
   if (u.kind) uFoot.push(`Davon ins Kind-Konto angespart: ${fmtDays(u.kind)} ${tageW(u.kind)}`);
   if (u.kzh || u.sonder) uFoot.push(`${u.kzh ? `KzH: ${fmtDays(u.kzh)} ${tageW(u.kzh)}` : ''}${u.kzh && u.sonder ? ' · ' : ''}${u.sonder ? `Sonstiger Sonderurlaub: ${fmtDays(u.sonder)} ${tageW(u.sonder)}` : ''} <span class="muted">(zählen nicht gegen den Urlaub)</span>`);
@@ -3319,18 +3342,18 @@ function renderLeave() {
     <div class="vhead">${menuBtn()}<div class="ttl"><h1>Urlaub &amp; Überstunden</h1><div class="sub">Was du bekommen und was du verbraucht hast – ${standIn}</div></div><button class="btn" data-act="lv-export">${ic('download')}<span>Exportieren</span></button></div>
     <div class="lv-cards">
       <section class="lv-card">
-        <header><span class="lv-tile img">${emb('urlaub')}</span><b>Urlaub</b><span class="sp"></span><button class="btn" data-act="lv-new" data-v="u_stand">${ic('edit')}<span>Stand eintragen</span></button></header>
+        <header><span class="lv-tile img">${emb('urlaub')}</span><b>Urlaub</b><span class="sp"></span><button class="btn" data-act="lv-stand" data-v="urlaub">${ic('edit')}<span>${uSt ? 'Stand ändern' : 'Stand eintragen'}</span></button></header>
         <div class="lv-big"><b class="u">${fmtDays(u.avail)}</b><span>Tage verfügbar</span><span class="sp"></span><small>nach Planung: ${fmtDays(u.after)}</small></div>
         <div class="lv-bar"><i class="taken" style="width:${pT}%"></i><i class="plan" style="width:${pP}%"></i></div>
         <div class="lv-stats">${uStats.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}<div><b>${fmtDays(u.taken)}</b><span><i class="lg taken"></i>genommen</span></div><div><b>${fmtDays(u.planned)}</b><span><i class="lg plan"></i>geplant</span></div></div>
         ${uFoot.map(x => `<div class="lv-foot">${x}</div>`).join('')}${hints.join('')}
       </section>
       <section class="lv-card">
-        <header><span class="lv-tile img">${emb('ueberstunden')}</span><b>Überstunden</b><span class="sp"></span><button class="btn" data-act="lv-new" data-v="ue_stand">${ic('edit')}<span>Stand eintragen</span></button></header>
-        <div class="lv-big"><b class="h">${signed(o.saldo, fmtH) || '0,0'}</b><span>Std. ${o.saldo < 0 ? 'im Minus' : 'Guthaben'}</span><span class="sp"></span><small>≈ ${fmtNum(o.saldo / hoursPerDay(), 1)} Diensttage${o.all !== o.saldo ? ` · nach Planung: ${fmtH(o.all)} h` : ''}</small></div>
+        <header><span class="lv-tile img">${emb('ueberstunden')}</span><b>Überstunden</b><span class="sp"></span><button class="btn" data-act="lv-stand" data-v="ueber">${ic('edit')}<span>${oSt ? 'Stand ändern' : 'Übertrag / Stand'}</span></button></header>
+        <div class="lv-big"><b class="h">${signed(o.saldo, fmtH) || '0:00'}</b><span>Std. ${o.saldo < 0 ? 'im Minus' : 'Guthaben'}</span><span class="sp"></span><small>≈ ${fmtNum(o.saldo / hoursPerDay(), 1)} Diensttage${o.all !== o.saldo ? ` · nach Planung: ${fmtH(o.all)} h` : ''}</small></div>
         <div class="lv-chart">${bars}</div>
-        <div class="lv-stats three"><div><b class="pos">${signed(o.plus, fmtH) || '0,0'}</b><span>aufgebaut ${Y}</span></div><div><b class="neg">${o.minus ? '−' + fmtH(o.minus) : '0,0'}</b><span>abgebaut ${Y}</span></div><div><b>${o.count}</b><span>Buchungen</span></div></div>
-        <div class="lv-foot">${mLabel}</div>${o.has ? '' : `<button class="lv-hint" data-act="lv-new" data-v="ue_stand">${ic('plus')}Aktuellen Stand Überstunden eintragen</button>`}
+        <div class="lv-stats three"><div><b class="pos">${signed(o.plus, fmtH) || '0:00'}</b><span>aufgebaut ${Y}</span></div><div><b class="neg">${o.minus ? '−' + fmtH(o.minus) : '0:00'}</b><span>abgebaut ${Y}</span></div><div><b>${o.count}</b><span>Buchungen</span></div></div>
+        <div class="lv-foot">${mLabel}</div>${o.korr ? `<div class="lv-foot">Zeitkorrekturen ${Y}: ${signed(o.korr, fmtH)} h</div>` : ''}${oInc ? `<div class="lv-foot lv-inc">${oInc} ${oInc === 1 ? 'ältere Buchung ist' : 'ältere Buchungen sind'} im Stand vom ${dmy(oSt.from)} enthalten</div>` : ''}${o.has ? '' : `<button class="lv-hint" data-act="lv-new" data-v="ue_rest">${ic('plus')}Übertrag aus ${Y - 1} eintragen</button>`}
       </section>
     </div>
     <div class="lv-minis">
@@ -3360,7 +3383,7 @@ const lchip = e => { const t = LT[e.type]; const label = e.type === 'zugang' ? `
 /* Dialog „Neue Buchung“: erst das Konto, dann die Art */
 const LV_DLG = {
   urlaub: {name: 'Urlaub', def: 'erholung', types: [['erholung', 'Urlaub nehmen'], ['u_stand', 'Stand'], ['credit', 'Anspruch / Übertrag'], ['kzh', 'KzH']]},
-  ueber: {name: 'Überstunden', def: 'zugang', types: [['zugang', 'Aufbau'], ['abbau', 'Abbau'], ['ue_stand', 'Stand']]},
+  ueber: {name: 'Überstunden', def: 'zugang', types: [['zugang', 'Aufbau'], ['abbau', 'Abbau'], ['ue_korr', 'Zeitkorrektur'], ['ue_rest', 'Übertrag'], ['ue_stand', 'Stand']]},
   fvd: {name: 'FvD', def: 'fvd_ab', types: [['fvd_auf', 'Aufbau'], ['fvd_ab', 'Abbau'], ['fvd_stand', 'Stand']]},
   kind: {name: 'Kind-Konto', def: 'kind_ent', types: [['kind_ent', 'Tage nehmen'], ['kind_stand', 'Stand je Jahr'], ['kind_spar', 'Ansparen']]},
   sonder: {name: 'Sonderurlaub', def: 'betreuung', types: [['betreuung', 'Betreuung Kind'], ['kindkrank', 'Kind krank'], ['sonder', 'Sonstiger'], ['sstand', 'Stand']]}
@@ -3370,6 +3393,8 @@ function leaveDialog(entry, preset, backTo) {
   const isNew = !entry; const td = todayKey();
   const st = entry ? clone(entry) : {type: LT[preset] ? preset : 'erholung', from: td, to: td, half: false, title: '', days: null, hours: null, carry: null, origin: null};
   if (!st.to) st.to = st.from;
+  if (st.type === 'ue_rest' && isNew) st.from = st.to = `${Math.max(LV_MIN_YEAR, S.leaveYear)}-01-01`;
+  st.neg = (+st.hours || 0) < 0;
   if (isNew && st.type === 'kind_stand') st.origin = new Date().getFullYear() - 1;
   let manual = !isNew; // bei bestehenden Buchungen Menge nicht automatisch überschreiben
   const grp = () => LT[st.type].kind;
@@ -3377,12 +3402,14 @@ function leaveDialog(entry, preset, backTo) {
     const t = LT[st.type];
     if (t.stand || st.type === 'kind_stand') return;
     if (['anspruch', 'rest', 'gutschrift'].includes(st.type)) { if (st.days == null) st.days = st.type === 'anspruch' ? yearDays() : 1; return; }
-    if (st.type === 'zugang') { if (st.hours == null) st.hours = 1; return; }
+    if (st.type === 'zugang' || st.type === 'ue_korr') return;
     if (st.type === 'fvd_auf' || st.type === 'kind_spar') { if (st.days == null) st.days = 1; return; }
     if (manual) return;
     const wd = st.from === st.to && st.half ? 0.5 : workdays(st.from, st.to);
-    st.days = wd; if (st.type === 'abbau') st.hours = Math.round(wd * hoursPerDay() * 10) / 10;
+    st.days = wd; if (st.type === 'abbau') st.hours = roundMin(wd * hoursPerDay());
   };
+  // Stunden und Minuten; bei Stand, Übertrag und Korrektur mit Vorzeichen
+  const timeF = (label, sgn) => { const m = st.hours == null ? null : Math.round(Math.abs(st.hours) * 60); return `<div class="fld"><span>${label}</span><div class="lv-time">${sgn ? `<div class="seg sm" role="group" aria-label="Vorzeichen"><button type="button" data-sgn="1" aria-pressed="${!st.neg}" aria-label="Plus">+</button><button type="button" data-sgn="-1" aria-pressed="${!!st.neg}" aria-label="Minus">−</button></div>` : ''}<label><input id="lv-h" type="number" min="0" step="1" inputmode="numeric" aria-label="Stunden" placeholder="0" value="${m == null ? '' : Math.floor(m / 60)}"><em>Std.</em></label><label><input id="lv-m" type="number" min="0" max="59" step="1" inputmode="numeric" aria-label="Minuten" placeholder="0" value="${m == null ? '' : m % 60}"><em>Min.</em></label></div></div>`; };
   const num = (id, label, val, opt = {}) => `<label class="fld"><span>${label}</span><input id="${id}" type="number" ${opt.neg ? '' : 'min="0"'} step="${opt.step || 0.5}" value="${val ?? ''}" ${opt.ph ? `placeholder="${opt.ph}"` : ''}></label>`;
   const dateF = (label = 'Datum') => `<label class="fld"><span>${label}</span><input id="lv-from" type="date" value="${st.from}"></label>`;
   const body = () => {
@@ -3394,7 +3421,11 @@ function leaveDialog(entry, preset, backTo) {
       f += `<div class="fld-row">${dateF('Stand am')}${num('lv-days', `Resturlaub ${Y}`, st.days, {ph: 'Tage'})}</div><div class="fld-row">${num('lv-carry', `Übertrag aus ${Y - 1}`, st.carry, {ph: '0'})}<span></span></div>
         <p class="hint">Was dir zu Beginn dieses Tages noch zusteht. Alles davor (Anspruch, genommener Urlaub) ist darin enthalten – gerechnet wird ab hier weiter.</p>`;
     } else if (st.type === 'ue_stand') {
-      f += `<div class="fld-row">${dateF('Stand am')}${num('lv-hours', 'Stunden', st.hours, {neg: true, ph: 'z. B. 37,5'})}</div><p class="hint">Dein Überstunden-Saldo zu Beginn dieses Tages (im Minus mit „−“). Auf- und Abbau danach wird darauf gerechnet.</p>`;
+      f += `<div class="fld-row">${dateF('Stand am')}${timeF('Saldo', true)}</div><p class="hint">Dein Überstunden-Saldo zu Beginn dieses Tages. Alles davor ist darin enthalten, Buchungen danach werden darauf gerechnet.</p>`;
+    } else if (st.type === 'ue_rest') {
+      f += `<div class="fld-row"><label class="fld"><span>Für das Jahr</span><input id="lv-year" type="number" min="${LV_MIN_YEAR}" max="2100" value="${Y}"></label>${timeF(`Übertrag aus ${Y - 1}`, true)}</div><p class="hint">Damit startet dein Konto am 01.01.${Y}. Alle Buchungen ab diesem Tag werden darauf gerechnet.</p>`;
+    } else if (st.type === 'ue_korr') {
+      f += `<div class="fld-row">${dateF('Gilt ab')}${timeF('Korrektur', true)}</div><p class="hint">Mit „+“ wird Zeit gutgeschrieben, mit „−“ abgezogen – ab dem angegebenen Datum.</p>`;
     } else if (st.type === 'fvd_stand') {
       f += `<div class="fld-row">${dateF('Stand am')}${num('lv-days', 'Tage FvD', st.days, {ph: 'Tage'})}</div><p class="hint">Wie viele Tage FvD du zu Beginn dieses Tages offen hast.</p>`;
     } else if (st.type === 'kind_stand') {
@@ -3405,16 +3436,16 @@ function leaveDialog(entry, preset, backTo) {
         <div class="fld-row">${dateF('Stand am')}${num('lv-days', `Bereits genommen ${Y}`, st.days, {ph: 'Tage'})}</div><p class="hint">Wie viele Tage du in ${Y} bis zu diesem Tag schon genommen hast. Neue Buchungen werden dazugezählt.</p>`;
     } else if (['anspruch', 'rest', 'gutschrift'].includes(st.type)) {
       f += `<label class="fld"><span>Art</span><select id="lv-credit">${['anspruch', 'rest', 'gutschrift'].map(v => `<option value="${v}" ${st.type === v ? 'selected' : ''}>${LT[v].name}</option>`).join('')}</select></label>
-        <div class="fld-row"><label class="fld"><span>Jahr</span><input id="lv-year" type="number" min="${LV_MIN_YEAR}" max="2100" value="${Y}"></label>${num('lv-days', 'Tage', st.days)}</div>${st.type === 'rest' ? `<p class="hint">Übertrag aus ${Y - 1} – wird beim Urlaubnehmen zuerst verbraucht.</p>` : ''}`;
+        <div class="fld-row"><label class="fld"><span>Urlaubsjahr</span><input id="lv-year" type="number" min="${LV_MIN_YEAR}" max="2100" value="${Y}"></label>${num('lv-days', 'Tage', st.days)}</div>${st.type === 'rest' ? `<p class="hint">Übertrag aus ${Y - 1} – wird beim Urlaubnehmen zuerst verbraucht.</p>` : ''}`;
     } else if (st.type === 'zugang') {
-      f += `<div class="fld-row">${dateF()}${num('lv-hours', 'Stunden', st.hours)}</div>`;
+      f += `<div class="fld-row">${dateF()}${timeF('Zeit')}</div>`;
     } else if (st.type === 'fvd_auf' || st.type === 'kind_spar') {
       f += `<div class="fld-row">${dateF()}${num('lv-days', 'Tage', st.days)}</div>${st.type === 'kind_spar' ? `<p class="hint">Die Tage gehen vom Jahresurlaub ${Y} ab und kommen als „${Y}“ ins Kind-Konto.</p>` : '<p class="hint">Ein FvD-Tag entspricht einem ganzen freien Diensttag.</p>'}`;
     } else {
       const multi = st.from !== st.to;
       f += `<div class="fld-row"><label class="fld"><span>Von</span><input id="lv-from" type="date" value="${st.from}"></label><label class="fld"><span>Bis</span><input id="lv-to" type="date" value="${st.to}" min="${st.from}"></label></div>
         ${multi ? '' : `<label class="chkline"><input id="lv-half" type="checkbox" ${st.half ? 'checked' : ''}><span>Halber Tag</span></label>`}
-        <div class="fld-row">${num('lv-days', st.type === 'abbau' || st.type === 'fvd_ab' ? 'Diensttage' : 'Arbeitstage', st.days)}${st.type === 'abbau' ? num('lv-hours', 'Stunden', st.hours) : '<span></span>'}</div>`;
+        <div class="fld-row">${num('lv-days', st.type === 'abbau' || st.type === 'fvd_ab' ? 'Diensttage' : 'Arbeitstage', st.days)}${st.type === 'abbau' ? timeF('Zeit') : '<span></span>'}</div>`;
       if (st.type === 'kind_ent') {
         const b = kindBuckets('9999-12-31', entry ? entry.id : '');
         const def = st.origin || kindPick(b, null);
@@ -3422,7 +3453,7 @@ function leaveDialog(entry, preset, backTo) {
       }
       f += `<p class="hint lv-calc">${workdays(st.from, st.to)} Arbeitstage im Zeitraum (ohne Wochenenden und Feiertage${appSet().xmasFree !== false ? ', 24.12./31.12. frei' : ''})${st.type === 'abbau' ? ` · ${fmtH(hoursPerDay())} Std. je Diensttag` : ''}</p>`;
     }
-    const ph = {erholung: 'z. B. Sommerurlaub', sonder: 'z. B. Umzug', kzh: 'z. B. Erkältung', zugang: 'z. B. Übung, Wachdienst', abbau: 'z. B. Freizeitausgleich', u_stand: 'z. B. Stand nach Lehrgang', ue_stand: 'z. B. Stand laut Zeiterfassung', fvd_stand: 'z. B. Stand laut Spieß', fvd_auf: 'z. B. Wochenenddienst', fvd_ab: 'z. B. Brückentag', kind_stand: 'z. B. Stand laut Personalstelle', kind_spar: 'z. B. Ansparen ' + Y, kind_ent: 'z. B. Betreuung in den Ferien', betreuung: 'z. B. Kita geschlossen', kindkrank: 'z. B. Fieber'}[st.type] || t.name;
+    const ph = {erholung: 'z. B. Sommerurlaub', sonder: 'z. B. Umzug', kzh: 'z. B. Erkältung', zugang: 'z. B. Übung, Wachdienst', ue_rest: 'z. B. Stand 31.12. laut Zeiterfassung', ue_korr: 'z. B. Fehlbuchung berichtigt', abbau: 'z. B. Freizeitausgleich', u_stand: 'z. B. Stand nach Lehrgang', ue_stand: 'z. B. Stand laut Zeiterfassung', fvd_stand: 'z. B. Stand laut Spieß', fvd_auf: 'z. B. Wochenenddienst', fvd_ab: 'z. B. Brückentag', kind_stand: 'z. B. Stand laut Personalstelle', kind_spar: 'z. B. Ansparen ' + Y, kind_ent: 'z. B. Betreuung in den Ferien', betreuung: 'z. B. Kita geschlossen', kindkrank: 'z. B. Fieber'}[st.type] || t.name;
     f += `<label class="fld"><span>Beschreibung</span><input id="lv-title" type="text" maxlength="80" value="${esc(st.title || '')}" placeholder="${esc(ph)}"></label>`;
     return f;
   };
@@ -3440,13 +3471,15 @@ function leaveDialog(entry, preset, backTo) {
       if (st.to < st.from) st.to = st.from;
       if (g('lv-half')) st.half = g('lv-half').checked; if (st.from !== st.to) st.half = false;
       const val = id => g(id) ? (g(id).value === '' ? null : +String(g(id).value).replace(',', '.')) : undefined;
-      for (const [id, key] of [['lv-days', 'days'], ['lv-hours', 'hours'], ['lv-carry', 'carry']]) { const v = val(id); if (v !== undefined) st[key] = v; }
+      if (g('lv-h')) { const h = g('lv-h').value, m = g('lv-m').value; st.hours = h === '' && m === '' ? null : roundMin(((+h || 0) + (+m || 0) / 60)) * (st.neg ? -1 : 1); }
+      for (const [id, key] of [['lv-days', 'days'], ['lv-carry', 'carry']]) { const v = val(id); if (v !== undefined) st[key] = v; }
       if (g('lv-origin')) st.origin = g('lv-origin').value === '' ? null : +g('lv-origin').value;
     };
     const setType = v => {
       st.type = v === 'credit' ? 'anspruch' : v === 'sstand' ? 'betr_stand' : v;
-      st.days = null; st.hours = null; st.carry = null; manual = false;
-      if (st.type === 'anspruch') { st.days = yearDays(); st.from = st.to = `${Math.max(LV_MIN_YEAR, +st.from.slice(0, 4))}-01-01`; }
+      st.days = null; st.hours = null; st.carry = null; st.neg = false; manual = false;
+      if (st.type === 'ue_rest') st.from = st.to = `${Math.max(LV_MIN_YEAR, S.leaveYear)}-01-01`;
+      else if (st.type === 'anspruch') { st.days = yearDays(); st.from = st.to = `${Math.max(LV_MIN_YEAR, +st.from.slice(0, 4))}-01-01`; }
       else if (st.from.endsWith('-01-01') && st.from < td) st.from = st.to = td;
       if (st.type === 'kind_stand') st.origin = st.origin || new Date().getFullYear() - 1; else if (st.type !== 'kind_ent') st.origin = null;
       if (!LT[st.type].range) st.to = st.from;
@@ -3454,7 +3487,7 @@ function leaveDialog(entry, preset, backTo) {
     };
     back.oninput = e => {
       const id = e.target.id;
-      if (id === 'lv-days' || id === 'lv-hours') { manual = true; read(); if (id === 'lv-days' && st.type === 'abbau') { st.hours = Math.round((st.days || 0) * hoursPerDay() * 10) / 10; const h = $('#lv-hours', back); if (h) h.value = st.hours; } }
+      if (id === 'lv-days' || id === 'lv-h' || id === 'lv-m') { manual = true; read(); if (id === 'lv-days' && st.type === 'abbau') { st.hours = roundMin((st.days || 0) * hoursPerDay()); const m = Math.round(st.hours * 60); $('#lv-h', back).value = Math.floor(m / 60); $('#lv-m', back).value = m % 60; } }
       if (id === 'lv-carry' || id === 'lv-origin' || id === 'lv-title') read();
     };
     back.onchange = e => {
@@ -3468,12 +3501,13 @@ function leaveDialog(entry, preset, backTo) {
       e.preventDefault(); read(); auto();
       const t = LT[st.type];
       const need = t.stand || st.type === 'kind_stand' ? (lvHours(st) ? st.hours : st.days) : 0;
-      if (need == null || Number.isNaN(need)) { toast('Bitte den Stand eintragen'); const n = $(lvHours(st) ? '#lv-hours' : '#lv-days', back); if (n) n.focus(); return; }
+      if (need == null || Number.isNaN(need)) { toast('Bitte den Stand eintragen'); const n = $(lvHours(st) ? '#lv-h' : '#lv-days', back); if (n) n.focus(); return; }
       if (st.type === 'kind_stand' && !(+st.origin >= 1990)) { toast('Bitte das Jahr angeben'); const n = $('#lv-origin', back); if (n) n.focus(); return; }
+      if (['zugang', 'abbau', 'ue_korr'].includes(st.type) && !(+st.hours)) { toast('Bitte Stunden oder Minuten eintragen'); const n = $('#lv-h', back); if (n) n.focus(); return; }
       const pos = v => Math.max(0, +v || 0);
       const doc = {...(entry ? clone(entry) : {id: uid(), createdAt: Date.now()}), kind: t.kind, type: st.type, title: st.title, from: st.from, to: t.range ? st.to : st.from, half: !!st.half && st.from === st.to && !!t.range,
         days: t.acc === 'ueber' && st.type !== 'abbau' ? null : pos(st.days),
-        hours: t.acc === 'ueber' ? (st.type === 'ue_stand' ? (+st.hours || 0) : pos(st.hours)) : null};
+        hours: t.acc === 'ueber' ? (['ue_stand', 'ue_rest', 'ue_korr'].includes(st.type) ? (+st.hours || 0) : pos(st.hours)) : null};
       if (st.type === 'u_stand') doc.carry = pos(st.carry); else delete doc.carry;
       if (st.type === 'kind_stand') doc.origin = +st.origin; else if (st.type === 'kind_ent' && st.origin) doc.origin = +st.origin; else delete doc.origin;
       save('leave', doc); closeModal();
@@ -3485,7 +3519,9 @@ function leaveDialog(entry, preset, backTo) {
       const ac = e.target.closest('[data-lacc]');
       if (ac) { read(); if (ac.dataset.lacc !== grp()) setType(LV_DLG[ac.dataset.lacc].def); return; }
       const lt = e.target.closest('[data-lt]');
-      if (lt) { read(); setType(lt.dataset.lt); return; }
+      const sg = e.target.closest('[data-sgn]');
+      if (sg) { st.neg = sg.dataset.sgn === '-1'; read(); $$('[data-sgn]', back).forEach(b => b.setAttribute('aria-pressed', String(b === sg))); return; }
+      if (lt) { read(); if (lt.getAttribute('aria-pressed') !== 'true') setType(lt.dataset.lt); return; }
       const b = e.target.closest('[data-m]'); if (!b) return;
       if (b.dataset.m === 'no') { closeModal(); done(); }
       if (b.dataset.m === 'delete') { closeModal(); if (await confirmBox('Buchung löschen?', `„${entry.title || LT[entry.type].name}“ (${dmy(entry.from)}) wird gelöscht.`)) { removeDoc('leave', entry.id); toast('Buchung gelöscht'); } done(); }
@@ -3518,7 +3554,7 @@ function bookingsDialog() {
 function leaveCsv(Y) {
   const rows = leaveRows(Y); const q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
   const out = ['Datum;Bis;Art;Typ;Beschreibung;Menge;Einheit;Stand'];
-  for (const {e, saldo} of rows) { const t = LT[e.type]; out.push([dmy(e.from), e.to && e.to !== e.from ? dmy(e.to) : '', t.badge, t.name, q(e.title || t.name), String(t.stand ? standVal(e) : (t.sign * leaveAmount(e) || leaveAmount(e))).replace('.', ','), lvHours(e) ? 'Std.' : 'Tage', saldo == null ? '' : String(saldo).replace('.', ',')].join(';')); }
+  for (const {e, saldo} of rows) { const t = LT[e.type]; out.push([dmy(e.from), e.to && e.to !== e.from ? dmy(e.to) : '', t.badge, t.name, q(e.title || t.name), lvHours(e) ? fmtH(t.stand ? standVal(e) : t.sign * leaveAmount(e)) : String(t.stand ? standVal(e) : (t.sign * leaveAmount(e) || leaveAmount(e))).replace('.', ','), lvHours(e) ? 'Std.' : 'Tage', saldo == null ? '' : lvHours(e) ? fmtH(saldo) : String(saldo).replace('.', ',')].join(';')); }
   const u = leaveStats(Y), o = overtimeStats(Y), fv = fvdStats(), ks = kindStats(), su = sonderStats(Y);
   out.push('', `Urlaub ${Y};verfügbar ${fmtDays(u.avail)};genommen ${fmtDays(u.taken)};geplant ${fmtDays(u.planned)};Übertrag ${Y - 1} übrig ${fmtDays(u.carryLeft)}`);
   out.push(`Überstunden;Saldo heute ${fmtH(o.saldo)} h;aufgebaut ${Y} ${fmtH(o.plus)} h;abgebaut ${Y} ${fmtH(o.minus)} h`);
@@ -4136,6 +4172,7 @@ document.addEventListener('click', e => {
     case 'lv-new': leaveDialog(null, v); break;
     case 'lv-edit': { const en = S.leave.get(id); if (en) leaveDialog(en); break; }
     case 'lv-list': bookingsDialog(); break;
+    case 'lv-stand': { const cur = lastStand(v, v === 'urlaub' ? S.leaveYear : null); leaveDialog(cur, cur ? null : v === 'urlaub' ? 'u_stand' : 'ue_rest'); break; }
     case 'lv-filter': S.leaveFilter = v; ls.set('ap.lvFilter', v); render(); break;
     case 'lv-export': exportFile(`urlaub-ueberstunden-${S.leaveYear}.csv`, leaveCsv(S.leaveYear), 'text/csv'); break;
     case 'lv-anspruch': save('leave', {id: uid(), createdAt: Date.now(), kind: 'urlaub', type: 'anspruch', title: `Jahresanspruch ${S.leaveYear}`, from: `${S.leaveYear}-01-01`, to: `${S.leaveYear}-01-01`, days: yearDays(), hours: null, half: false}); toast(`${fmtDays(yearDays())} Tage für ${S.leaveYear} eingetragen`); break;

@@ -1,5 +1,5 @@
 {
-  "version": "1.16.1",
-  "date": "2026-11-24",
-  "notes": "Übersicht nutzt den Platz besser: weniger Rand, Schnell-Erfassen in einer Zeile, mehr Raum für „Noch zu erledigen“."
+  "version": "1.17.0",
+  "date": "2026-12-01",
+  "notes": "Überstunden in Stunden und Minuten, Übertrag aus dem Vorjahr und Zeitkorrektur mit Datum. Urlaub: Stand lässt sich direkt ändern, und die App zeigt, was im Stand steckt."
 }
