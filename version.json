@@ -1,0 +1,5 @@
+{
+  "version": "1.17.1",
+  "date": "2026-12-12",
+  "notes": "Findet den Arbeitsplaner-Ordner auch, wenn er in Google Drive verschoben wurde. Neutrale Beispielnamen in den Hinweistexten."
+}
