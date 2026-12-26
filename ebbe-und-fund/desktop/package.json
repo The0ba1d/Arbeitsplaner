@@ -1,0 +1,20 @@
+{
+  "name": "ebbe-und-fund",
+  "productName": "Ebbe & Fund",
+  "version": "0.2.0",
+  "description": "Gemütliches Koop-Aufbauspiel für bis zu vier Otter",
+  "private": true,
+  "main": "main.cjs",
+  "steamAppId": 480,
+  "scripts": {
+    "start": "electron .",
+    "bauen": "node bauen.mjs"
+  },
+  "dependencies": {
+    "steamworks.js": "0.4.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.0.0",
+    "electron": "^45.8.2"
+  }
+}

@@ -4,9 +4,28 @@ Gemütliches 3D-Incremental im Browser. Otter Ole zieht den Mond am Seil näher,
 
 ## Starten
 
-Kein Build nötig, nur ein Webserver (ES-Module laufen nicht über `file://`):
+Im Browser, allein: kein Build nötig, nur ein Webserver (ES-Module laufen nicht über `file://`):
 
     cd ebbe-und-fund && python3 -m http.server 8000
+
+## Zusammen spielen über Steam
+
+Bis zu vier Spieler teilen sich eine Welt, einen Geldbeutel, Werkzeuge und alle Bauten. Jeder hat seinen eigenen Rucksack. Gespeichert wird nur beim Gastgeber.
+
+Steam-Lobbys brauchen die Desktop-Version (Node.js 22 und ein laufender, angemeldeter Steam-Client):
+
+    cd ebbe-und-fund/desktop
+    npm install
+    npm start                 # direkt spielen
+    npm run bauen             # fertige Windows-Version nach desktop/fertig (auch: npm run bauen linux)
+
+Im Spiel „Zusammen spielen“ wählen, Welt öffnen und Freunde über Steam oder mit dem Code einladen.
+
+**App-ID.** In `desktop/package.json` steht `steamAppId: 480`, Valves Test-App „Spacewar“. Damit lässt sich unter Steam-Freunden testen, Steam zeigt dabei „Spacewar“ an. Bei der Test-App muss der Freund das Spiel schon offen haben, wenn er die Einladung annimmt. Für die Veröffentlichung die eigene App-ID aus Steamworks eintragen, neu bauen und `desktop/fertig/…` als Depot hochladen (Startdatei `EbbeUndFund.exe`).
+
+**Ohne Steam testen.** Zwei Fenster desselben Browsers mit `http://localhost:8000/#koop-test` öffnen, eins öffnet die Welt, das andere tritt mit dem Code bei.
+
+**Wie es funktioniert.** Der Gastgeber rechnet die Welt. Gäste bekommen beim Beitritt einen vollständigen Stand und danach nur Ereignisse, jede eigene Änderung ist ein Wunsch an den Gastgeber, den er prüft (`js/net.js`). Neue Aktionen, die den Spielstand ändern, brauchen deshalb einen Befehl in `exec` und, falls sichtbar, ein Ereignis in `apply`. Bei Änderungen am Protokoll `PROTO` erhöhen.
 
 ## Aufbau
 
@@ -15,6 +34,8 @@ Kein Build nötig, nur ein Webserver (ES-Module laufen nicht über `file://`):
 | `js/data.js` | Gebiete, Waren, Preise, Ziele. Balancing passiert hier |
 | `js/world.js` | Höhenfeld, Fundstellen, feste Orte |
 | `js/game.js` | Spielzustand, Sammeln, Förderband-Simulation, Bauen, Figur, Kamera |
+| `js/net.js` | Koop: Gastgeber, Gäste, Übertragung über Steam oder lokal |
+| `desktop/` | Desktop-Hülle (Electron) und Verbindung zum Steam-Client |
 | `js/models.js` | Alle 3D-Modelle als Code |
 | `js/gfx.js` | Licht, Wasser, Gelände, Himmel, Nachbearbeitung |
 | `js/ui.js`, `js/main.js`, `js/audio.js` | Oberfläche, Eingabe und Speichern, Klang |

@@ -102,6 +102,9 @@ export const FINDS = [
 ];
 export const FIND_BONUS = 0.04;
 
+// Koop: Mantelfarbe je Platz (Grundfarbe, Saum, Lichtkante)
+export const COATS = [['#ffc53d', '#f0a41f', '#ffd766'], ['#ff7a66', '#d9503f', '#ffa08f'], ['#35bdb0', '#1d8c89', '#74dccf'], ['#a78bea', '#7c5fc9', '#c9b6fa']];
+
 // Ziele. check(s, g) → [ist, soll]
 export const QUESTS = [
   { t: 'Sammle Treibholz und Muscheln', d: 'Lauf einfach darüber. Ole macht den Rest.', at: null, reward: 10, c: s => [s.stat.collected, 8] },
@@ -111,14 +114,14 @@ export const QUESTS = [
   { t: 'Finde Seeglas in den Wattwiesen', d: 'Folge dem Strand nach Norden.', at: 'watt', reward: 120, c: s => [s.stat.byType[2] || 0, 15] },
   { t: 'Baue einen Trichter und ein Band', d: 'Führe das Band zu einer gelben Marktrampe und verkaufe so 20 Stücke.', at: 'rampe', reward: 200, c: s => [s.stat.beltSold, 20] },
   { t: 'Stelle einen Sammler auf eine Fundstelle', d: 'Die Strudel im Sand. Dort gräbt er dreimal so schnell.', at: 'spot', reward: 400, c: (s, g) => [g.countSpotCollectors(), 1] },
-  { t: 'Setz dich ans Steuer', d: 'Kaufe ein Fahrzeug und steig mit F ein.', at: 'garage', reward: 300, c: (s, g) => [g.vehicle ? 1 : 0, 1] },
+  { t: 'Setz dich ans Steuer', d: 'Kaufe ein Fahrzeug und steig mit F ein.', at: 'garage', reward: 300, c: (s, g) => [g.rides().length ? 1 : 0, 1] },
   { t: 'Leg den Korallengarten frei', d: 'Der Mond will noch ein Stück gezogen werden.', at: 'winde', reward: 1500, c: s => [s.moon, 2] },
   { t: 'Veredle 50 Stücke', d: 'Bau eine Waschanlage mitten in ein Band.', at: null, reward: 4000, c: s => [s.stat.refined, 50] },
   { t: 'Finde drei besondere Funde', d: 'Achte auf goldenes Glitzern im Sand.', at: null, reward: 5000, c: s => [s.finds.length, 3] },
   { t: 'Leg den Kelpwald frei', d: 'Weiter westlich wird es grün.', at: 'winde', reward: 20000, c: s => [s.moon, 3] },
   { t: 'Verdiene 2.000 Taler pro Sekunde', d: 'Mehr Sammler, mehr Veredelung, schnellere Bänder.', at: null, reward: 100000, c: (s, g) => [Math.floor(g.income()), 2000] },
   { t: 'Leg den Wrackfriedhof frei', d: 'Weit im Norden ragen schon Masten aus dem Wasser.', at: 'winde', reward: 6e5, c: s => [s.moon, 4] },
-  { t: 'Steig in den Krabbler', d: 'Man gewöhnt sich an das Klappern.', at: 'garage', reward: 1.5e6, c: (s, g) => [g.vehicle === 'krabbler' ? 1 : 0, 1] },
+  { t: 'Steig in den Krabbler', d: 'Man gewöhnt sich an das Klappern.', at: 'garage', reward: 1.5e6, c: (s, g) => [g.rides().includes('krabbler') ? 1 : 0, 1] },
   { t: 'Leg die Leuchttiefe frei', d: 'Der letzte Vorhang des Meeres.', at: 'winde', reward: 5e7, c: s => [s.moon, 5] },
   { t: 'Finde alle 18 besonderen Funde', d: 'Das Fundbuch zeigt, wo noch etwas fehlt.', at: null, reward: 1e9, c: s => [s.finds.length, 18] },
   { t: 'Bring den Großen Vollmond', d: 'Alles beginnt von vorn, nur schöner.', at: 'winde', reward: 0, c: s => [s.pearls, 1] },

@@ -1,6 +1,6 @@
 // Spiellogik und alles, was sich in der Welt bewegt.
 import * as THREE from 'three';
-import { REGIONS, ITEMS, GOLD, TOOLS, VEHICLES, UPGRADES, BUILD, BD, COLLECTOR_RATE, SPOT_BONUS, FINDS, FIND_BONUS, QUESTS, FULLMOON_COST, fmt } from './data.js';
+import { REGIONS, ITEMS, GOLD, TOOLS, VEHICLES, UPGRADES, BUILD, BD, COLLECTOR_RATE, SPOT_BONUS, FINDS, FIND_BONUS, QUESTS, FULLMOON_COST, COATS, fmt } from './data.js';
 import { height, regionAt, randomSpot, SPOTS, FIND_POS, spotAt, PLACES, CELL, B } from './world.js';
 import { clamp, lerp, smooth, damp, angDamp, ease, TAU } from './util.js';
 import * as M from './models.js';
@@ -16,16 +16,20 @@ const SP = 0.4;
 export function freshState() {
   return { v: 1, money: 0, total: 0, allTime: 0, tool: 0, up: {}, vehicles: [], moon: 0, pearls: 0, finds: [], bag: {}, quest: 0, questDone: 0, stat: { collected: 0, sold: 0, beltSold: 0, refined: 0, byType: {} }, tiles: [], pos: [4, 8], day: 0.05, last: 0, beltIncome: 0, sound: true, quality: -1, playtime: 0 };
 }
-export const hooks = { toast() {}, float() {}, region() {}, quest() {}, cine() {}, refresh() {} };
+const pack = i => [i.t, i.m, i.f, i.n, +i.p.toFixed(2), i.from], unpack = a => ({ t: a[0], m: a[1], f: a[2], n: a[3], p: a[4], from: a[5] });
+const packItem = i => i.on ? [i.t, i.r, i.x, i.z] : [i.t, i.r];
+const r2 = v => Math.round(v * 100) / 100;
+export const hooks = { toast() {}, float() {}, region() {}, note() {}, quest() {}, cine() {}, refresh() {} };
 
 export class Game {
-  constructor(s) {
-    this.s = s; this.time = 0; this.input = { x: 0, z: 0 }; this.pos = v3(s.pos[0], 0, s.pos[1]); this.vel = v3(); this.yaw = 0; this.vehicle = null; this.near = null;
+  // snap: Weltstand vom Gastgeber. Dann ist dieses Spiel Gast und bittet den Gastgeber um jede Änderung.
+  constructor(s, snap = null) {
+    this.s = s; this.snap = snap; this.guest = !!snap; this.net = null; this.slot = snap ? snap.slot : 0; this.peers = new Map(); this.actor = null; this.pend = new Set(); this.time = 0; this.input = { x: 0, z: 0 }; this.pos = v3(s.pos[0], 0, s.pos[1]); this.vel = v3(); this.yaw = 0; this.vehicle = null; this.near = null;
     this.cam = { yaw: 0, pitch: 0.72, dist: 40, look: v3(), pos: v3(), shake: 0 }; this.mode = 'title'; this.level = REGIONS[s.moon].level; U.level.value = this.level;
     this.moonT = s.moon; this.inc = { acc: 0, belt: 0, ema: 0, bema: s.beltIncome || 0, t: 0 }; this.fly = []; this.puffs = []; this.region = -1; this.bagN = 0; for (const k in s.bag) this.bagN += s.bag[k];
     this.surge = { next: 200, t: 0 }; this.build = null; this.moving = 0; this.collecting = 0; this.idle = 0; this.tint = new THREE.Color('#fff');
     this.initMeshes(); this.initItems(); this.initTiles(); this.initPlayer(); this.initProps(); this.initAmbient(); this.calc();
-    for (const t of s.tiles) this.place(BUILD[t[0]].id, t[1], t[2], t[3], true, t[4]);
+    s.tiles.forEach((d, i) => { const t = this.place(BUILD[d[0]].id, d[1], d[2], d[3], true, d[4]), L = snap?.lanes[i]; if (t && L) { t.items = L[0].map(unpack); if (t.side) t.side = (L[1] || []).map(unpack); } }); this.snap = null;
     this.home = this.pos.clone(); this.pos.set(-37, 0, 37); this.yaw = 2.5; this.pos.y = height(this.pos.x, this.pos.z);
   }
   enter() { this.pos.copy(this.home); this.pos.y = height(this.pos.x, this.pos.z); this.yaw = 0; this.mode = 'play'; this.camSnap = 0.01; this.beltDirty = true; }
@@ -40,22 +44,27 @@ export class Game {
   itemValue(t) { if (t !== GOLD) return ITEMS[t].v; const k = this.s.moon * 2; return (ITEMS[k].v + ITEMS[k + 1].v) * 4; }
   price(t) { return this.itemValue(t) * this.v.price; }
   income() { return this.inc.ema; }
-  earn(a, belt) { this.s.money += a; this.s.total += a; this.s.allTime += a; this.inc.acc += a; if (belt) this.inc.belt += a; }
-  pay(c) { if (this.s.money < c) { play.no(); return false; } this.s.money -= c; return true; }
-  buyUp(id) { const u = UP[id], l = this.s.up[id] || 0; if (l >= u.max || !this.pay(this.upCost(id))) return false; this.s.up[id] = l + 1; this.calc(); play.buy(); hooks.refresh(); return true; }
-  buyTool(i) { if (i !== this.s.tool + 1 || !this.pay(TOOLS[i].cost)) return false; this.s.tool = i; this.calc(); this.setTool(); play.buy(); this.burst(this.pos, 16, '#ffd24d'); hooks.refresh(); return true; }
-  buyVehicle(id) { if (this.s.vehicles.includes(id) || !this.pay(VD[id].cost)) return false; this.s.vehicles.push(id); this.calc(); play.buy(); this.ride(id); hooks.refresh(); return true; }
+  rides() { return [this, ...this.peers.values()].map(a => a.vehicle).filter(Boolean); }
+  emit(...e) { if (this.net && !this.guest && !this.mute) this.net.event(e); } // Gastgeber → Gäste
+  ask(cost, ...c) { if (this.s.money < cost) { play.no(); return false; } this.net.cmd(c); play.buy(); return true; } // Gast → Gastgeber
+  earn(a, belt) { if (this.guest) return; this.s.money += a; this.s.total += a; this.s.allTime += a; this.inc.acc += a; if (belt) this.inc.belt += a; }
+  pay(c) { if (this.s.money < c) { if (!this.actor) play.no(); return false; } this.s.money -= c; return true; }
+  buyUp(id) { const u = UP[id], l = this.s.up[id] || 0; if (l >= u.max) return false; if (this.guest) return this.ask(this.upCost(id), 'up', id); if (!this.pay(this.upCost(id))) return false; this.s.up[id] = l + 1; this.calc(); if (!this.actor) play.buy(); hooks.refresh(); return true; }
+  buyTool(i) { if (i !== this.s.tool + 1 || !TOOLS[i]) return false; if (this.guest) return this.ask(TOOLS[i].cost, 'tool', i); if (!this.pay(TOOLS[i].cost)) return false; this.s.tool = i; this.calc(); this.setTool(); this.emit('n', this.actor?.slot ?? 0, 'tool', i); if (this.actor) hooks.note(this.actor.slot, 'tool', i); if (!this.actor) play.buy(); this.burst((this.actor || this).pos, 16, '#ffd24d'); hooks.refresh(); return true; }
+  buyVehicle(id) { if (this.s.vehicles.includes(id)) return false; if (this.guest) return this.ask(VD[id].cost, 'veh', id); if (!this.pay(VD[id].cost)) return false; this.s.vehicles.push(id); this.calc(); const i = VEHICLES.indexOf(VD[id]); this.emit('n', this.actor?.slot ?? 0, 'veh', i); if (this.actor) { hooks.note(this.actor.slot, 'veh', i); this.net.tell(this.actor, 'ride', id); } else { play.buy(); this.ride(id); } hooks.refresh(); return true; }
   ride(id) { if (id && this.vehicle === id) id = null; this.vehicle = id; for (const k in this.vg) this.vg[k].visible = k === id; if (id) { this.burst(this.pos, 14, '#fff4dc'); this.vehPos = null; } this.calc(); hooks.refresh(); }
   toggleRide() { const l = this.s.vehicles; if (!l.length) { hooks.toast('Noch kein Fahrzeug', 'In der Werkstatt gibt es den ersten Bollerwagen.'); return; } this.ride(this.vehicle ? null : (this.lastVeh && l.includes(this.lastVeh) ? this.lastVeh : l[l.length - 1])); if (this.vehicle) this.lastVeh = this.vehicle; }
   // ---- Mond
   moonCost() { return this.s.moon < 5 ? REGIONS[this.s.moon + 1].cost : FULLMOON_COST; }
   windMoon() {
-    if (this.mode !== 'play' || this.s.moon >= 5 || !this.pay(this.moonCost())) return false;
-    this.setBuild(null); this.s.moon++; const R = REGIONS[this.s.moon]; this.fillRegion(this.s.moon);
-    this.mode = 'cine'; this.cine = { t: 0, from: this.level, to: R.level, r: this.s.moon, p0: camera.position.clone(), l0: this.cam.look.clone() }; play.moon(); hooks.cine(true); return true;
+    if (this.mode !== 'play' || this.s.moon >= 5) return false; if (this.guest) return this.ask(this.moonCost(), 'moon'); if (!this.pay(this.moonCost())) return false;
+    const n = this.items.length; this.s.moon++; this.mute = true; this.fillRegion(this.s.moon); this.mute = false; this.emit('m', this.s.moon, this.items.slice(n).map(packItem)); this.startCine(); return true;
+  }
+  startCine() {
+    const R = REGIONS[this.s.moon]; this.setBuild(null); this.mode = 'cine'; this.cine = { t: 0, from: this.level, to: R.level, r: this.s.moon, p0: camera.position.clone(), l0: this.cam.look.clone() }; play.moon(); hooks.cine(true);
   }
   fullMoon() {
-    if (this.s.moon < 5 || !this.pay(FULLMOON_COST)) return null; const o = this.s, n = freshState();
+    if (this.net || this.s.moon < 5 || !this.pay(FULLMOON_COST)) return null; const o = this.s, n = freshState();
     Object.assign(n, { pearls: o.pearls + 1, finds: o.finds, allTime: o.allTime, sound: o.sound, quality: o.quality, playtime: o.playtime, quest: Math.min(o.quest, QUESTS.length), day: 0.6 }); if (o.quest >= QUESTS.length - 1) n.quest = QUESTS.length; return n;
   }
 
@@ -75,30 +84,41 @@ export class Game {
   put(t, x, y, z, yaw, s, tilt = 0) { const m = this.im[t]; if (m.count >= 1500) return; m.setMatrixAt(m.count++, _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(tilt, yaw, 0)), _s.setScalar(s))); }
 
   // ---- Fundstücke in der Welt
-  initItems() { this.items = []; this.dead = []; this.grid = new Map(); this.bonus = []; for (let r = 0; r <= this.s.moon; r++) this.fillRegion(r); }
+  initItems() { this.items = []; this.dead = []; this.grid = new Map(); this.bonus = []; this.gid = 0; if (this.snap) { this.snap.items.forEach(a => this.addItem(a)); this.snap.bonus.forEach(a => this.addGold(a)); } else for (let r = 0; r <= this.s.moon; r++) this.fillRegion(r); }
+  addItem([t, r, x, z]) { const it = { t, r, x: 0, y: 0, z: 0, hp: 1, yaw: 0, born: 0, wob: 0, on: false, id: this.items.length }; this.items.push(it); if (x !== undefined) this.setItem(it, x, z); }
+  addGold([gid, x, z]) { const it = { t: GOLD, r: regionAt(x, z), wob: 0, gid }; this.setItem(it, x, z); this.bonus.push(it); this.puff(x, height(x, z) + 0.4, z, 3, '#eafaff', 1.6); }
   gk(x, z) { return ((x + 400) / 6 | 0) * 1000 + ((z + 600) / 6 | 0); }
   fillRegion(r) {
     const a = ITEMS.findIndex(d => d.region === r), tot = ITEMS[a].w + ITEMS[a + 1].w, n = [430, 620, 640, 660, 680, 700][r];
     let cx, cz, k = 0;
-    for (let i = 0; i < n; i++) { const t = Math.random() * tot < ITEMS[a].w ? a : a + 1, it = { t, r, x: 0, y: 0, z: 0, hp: 1, yaw: 0, born: 0, wob: 0, on: false }; this.items.push(it); if (k-- > 0) { const x = cx + (Math.random() - 0.5) * 11, z = cz + (Math.random() - 0.5) * 11; if (this.okSpot(x, z, r)) { this.spawn(it, x, z); continue; } } this.spawn(it); if (it.on) { cx = it.x; cz = it.z; k = 2 + Math.random() * 5; } }
+    for (let i = 0; i < n; i++) { const t = Math.random() * tot < ITEMS[a].w ? a : a + 1, it = { t, r, x: 0, y: 0, z: 0, hp: 1, yaw: 0, born: 0, wob: 0, on: false, id: this.items.length }; this.items.push(it); if (k-- > 0) { const x = cx + (Math.random() - 0.5) * 11, z = cz + (Math.random() - 0.5) * 11; if (this.okSpot(x, z, r)) { this.spawn(it, x, z); continue; } } this.spawn(it); if (it.on) { cx = it.x; cz = it.z; k = 2 + Math.random() * 5; } }
   }
   okSpot(x, z, r) { return regionAt(x, z) === r && height(x, z) > REGIONS[this.s.moon].level + 0.3 && !obstacles.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 0.4) ** 2) && !this.tileAt?.(x, z); }
   spawn(it, x, z) {
     if (x === undefined) for (let n = 0; n < 8; n++) { const p = randomSpot(it.r, Math.random, REGIONS[this.s.moon].level + 0.35); if (p && this.okSpot(p[0], p[1], it.r)) { [x, z] = p; break; } }
     if (x === undefined) { it.on = false; this.dead.push([this.time + 5, it]); return; }
-    Object.assign(it, { x, z, y: height(x, z) - 0.06, hp: ITEMS[it.t].hp, yaw: Math.random() * TAU, born: this.time, on: true, wob: 0 });
+    x = r2(x); z = r2(z); this.setItem(it, x, z); if (it.id !== undefined) this.emit('s', it.id, x, z);
+  }
+  setItem(it, x, z) {
+    if (it.on) this.unlist(it); this.pend.delete(it.id); Object.assign(it, { x, z, y: height(x, z) - 0.06, hp: ITEMS[it.t].hp, yaw: Math.random() * TAU, born: this.time, on: true, wob: 0 });
     const k = this.gk(x, z); it.k = k; if (!this.grid.has(k)) this.grid.set(k, new Set()); this.grid.get(k).add(it);
   }
   unlist(it) { it.on = false; this.grid.get(it.k)?.delete(it); }
   collectAt(x, z, r, power, dt) {
-    const full = this.bagN >= this.v.cap; let hit = 0; const c = Math.ceil(r / 6);
+    const full = this.bagN + this.pend.size >= this.v.cap; let hit = 0; const c = Math.ceil(r / 6);
     for (let a = -c; a <= c; a++) for (let b = -c; b <= c; b++) { const S = this.grid.get(this.gk(x + a * 6, z + b * 6)); if (!S) continue; for (const it of S) { const d2 = (it.x - x) ** 2 + (it.z - z) ** 2; if (d2 > r * r) continue; hit++; if (full && it.t !== GOLD) continue; it.hp -= power * dt; it.wob = 1; if (it.hp <= 0) this.take(it); } }
     if (full && hit && this.time > (this.fullT || 0)) { this.fullT = this.time + 6; hooks.float('Rucksack voll', this.pos.x, this.pos.y + 3.4, this.pos.z, 'full'); play.no(); }
     return hit;
   }
   take(it) {
-    this.unlist(it); this.addBag(it.t, 1); const st = this.s.stat; st.collected++; st.byType[it.t] = (st.byType[it.t] || 0) + 1;
-    if (this.fly.length < 220) this.fly.push({ t: it.t, a: v3(it.x, it.y, it.z), b: null, k: 0, d: 0.32 + Math.random() * 0.12, y: 2 + Math.random() }); this.puff(it.x, it.y + 0.2, it.z, 2, REGIONS[it.r]?.sand || '#ffe08a', 0.7); play.pick();
+    this.takeFx(it, null); play.pick(); if (this.guest) { this.unlist(it); if (it.t === GOLD) { this.bonus.splice(this.bonus.indexOf(it), 1); this.net.cmd(['tg', it.gid]); } else { this.pend.add(it.id); this.net.cmd(['t', it.id]); } return; }
+    this.addBag(it.t, 1); this.taken(it, 0);
+  }
+  takeFx(it, b) {
+    if (this.fly.length < 220) this.fly.push({ t: it.t, a: v3(it.x, it.y, it.z), b, k: 0, d: 0.32 + Math.random() * 0.12, y: 2 + Math.random() }); this.puff(it.x, it.y + 0.2, it.z, 2, REGIONS[it.r]?.sand || '#ffe08a', 0.7);
+  }
+  taken(it, slot) { // nur beim Gastgeber: Fundstück ist vergeben
+    this.unlist(it); const st = this.s.stat; st.collected++; st.byType[it.t] = (st.byType[it.t] || 0) + 1; if (it.t === GOLD) this.emit('gg', it.gid, slot); else this.emit('g', it.id, slot);
     if (it.t === GOLD) this.bonus.splice(this.bonus.indexOf(it), 1); else this.dead.push([this.time + (16 + Math.random() * 18) / this.up('flut'), it]);
   }
   addBag(t, n) { this.s.bag[t] = (this.s.bag[t] || 0) + n; this.bagN += n; }
@@ -111,21 +131,22 @@ export class Game {
   }
   mkTile(kind, cx, cz, dir) { const x = cx * CELL, z = cz * CELL, h = CELL / 2; return { kind, cx, cz, dir, x, z, y: height(x, z), he: [0, 1, 2, 3].map(d => height(x + DX[d] * h, z + DZ[d] * h)), items: [], side: kind === 'cross' ? [] : null, t: 0, rr: 0, kick: 0, buf: null }; }
   lane(n, d) { return n.side && d % 2 ? n.side : n.items; } // Kreuzungen haben eine Spur je Achse
+  at(cx, cz) { return this.tiles.get(key(cx, cz)); }
   tileAt(x, z) { return this.tiles?.get(key(Math.round(x / CELL), Math.round(z / CELL))); }
   buildCost(id) { const b = BD[id]; return Math.ceil(b.cost * Math.pow(b.mul, this.count[id] || 0)); }
   canPlace(cx, cz) { const x = cx * CELL, z = cz * CELL; if (x < B.x0 + 4 || x > B.x1 - 4 || z < B.z0 + 4 || z > B.z1 - 4) return false; if (this.tiles.has(key(cx, cz))) return false; if (height(x, z) < REGIONS[this.s.moon].level + 0.1) return false; return !obstacles.some(o => o.r > 0.9 && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 0.7) ** 2); }
   place(id, cx, cz, dir, free, buf) {
-    if (!this.canPlace(cx, cz)) return null; if (!free && !this.pay(this.buildCost(id))) return null;
+    if (this.guest ? this.tiles.has(key(cx, cz)) : !this.canPlace(cx, cz)) return null; if (!free && !this.pay(this.buildCost(id))) return null;
     const t = this.mkTile(id, cx, cz, dir); if (id === 'hopper') t.buf = buf || {}; if (id === 'collector') t.spot = spotAt(t.x, t.z); this.count[id] = (this.count[id] || 0) + 1; this.tiles.set(key(cx, cz), t); this.list.push(t); clearDeco(t.x, t.z);
-    for (const it of [...(this.grid.get(this.gk(t.x, t.z)) || [])]) if (Math.abs(it.x - t.x) < 1.3 && Math.abs(it.z - t.z) < 1.3) { this.unlist(it); if (it.t !== GOLD) this.dead.push([this.time + 3, it]); }
+    for (const it of [...(this.grid.get(this.gk(t.x, t.z)) || [])]) if (Math.abs(it.x - t.x) < 1.3 && Math.abs(it.z - t.z) < 1.3) { this.unlist(it); if (it.t !== GOLD && !this.guest) this.dead.push([this.time + 3, it]); }
     if (id !== 'belt') { this.mg[id] ||= [M.machineGeo[id](), M.machineMove[id]?.()]; const g = new THREE.Group(), a = new THREE.Mesh(this.mg[id][0], clay(0, id === 'hopper' ? { side: THREE.DoubleSide } : {})); a.castShadow = a.receiveShadow = true; g.add(a); if (this.mg[id][1]) { const b = new THREE.Mesh(this.mg[id][1], clay()); b.castShadow = true; g.add(b); t.mv = b; if (id === 'washer' || id === 'polisher') b.position.y = id === 'washer' ? 1.25 : 1.55; if (id === 'packer') b.position.y = 1.8; if (id === 'washer') b.rotation.z = Math.PI / 2; } g.position.set(t.x, t.y, t.z); g.rotation.y = Math.atan2(DX[dir], DZ[dir]); this.mach.add(g); t.obj = g; t.born = free ? -9 : this.time; }
-    this.beltDirty = true; return t;
+    this.beltDirty = true; this.emit('p', BUILD.indexOf(BD[id]), cx, cz, dir); return t;
   }
   remove(cx, cz) {
-    const k = key(cx, cz), t = this.tiles.get(k); if (!t || t.kind === 'ramp') return false; this.tiles.delete(k); this.list.splice(this.list.indexOf(t), 1); this.count[t.kind]--; this.s.money += this.buildCost(t.kind); if (t.obj) this.mach.remove(t.obj);
-    if (t.buf) for (const i in t.buf) this.addBag(+i, t.buf[i]); this.beltDirty = true; this.puff(t.x, t.y + 0.6, t.z, 5, '#fff4dc', 1); return true;
+    const k = key(cx, cz), t = this.tiles.get(k); if (!t || t.kind === 'ramp') return false; this.tiles.delete(k); this.list.splice(this.list.indexOf(t), 1); this.count[t.kind]--; this.emit('r', cx, cz); if (!this.guest) this.s.money += this.buildCost(t.kind); if (t.obj) this.mach.remove(t.obj);
+    if (t.buf && !this.guest) { if (this.actor) this.net.give(this.actor, t.buf); else for (const i in t.buf) this.addBag(+i, t.buf[i]); } this.beltDirty = true; this.puff(t.x, t.y + 0.6, t.z, 5, '#fff4dc', 1); return true;
   }
-  setDir(t, d) { t.dir = d; if (t.obj) t.obj.rotation.y = Math.atan2(DX[d], DZ[d]); this.beltDirty = true; }
+  setDir(t, d) { if (t.dir !== d) this.emit('d', t.cx, t.cz, d); t.dir = d; if (t.obj) t.obj.rotation.y = Math.atan2(DX[d], DZ[d]); this.beltDirty = true; }
   nb(t, d) { return this.tiles.get(key(t.cx + DX[d], t.cz + DZ[d])); }
   accepts(n, d) { if (!n || n.kind === 'collector' || n.kind === 'hopper') return false; if (n.kind === 'ramp' || n.kind === 'balloon') return true; if (n.kind === 'cross') { const L = this.lane(n, d); return !L.length || L[0].from === d; } if (n.kind !== 'splitter' && (n.dir + 2) % 4 === d) return false; return true; }
   room(n, d) { const L = this.lane(n, d); return n.kind === 'ramp' || n.kind === 'balloon' || !L.length || L[L.length - 1].p >= SP; }
@@ -187,9 +208,9 @@ export class Game {
 
   // ---- Bauen
   setBuild(kind) { this.build = kind ? { kind, dir: this.build?.dir ?? 2, a: null, b: null, flip: false } : null; if (this.ghostM) { scene.remove(this.ghostM); this.ghostM = null; } this.ghost.count = 0; if (kind && kind !== 'belt' && kind !== 'remove') { this.mg[kind] ||= [M.machineGeo[kind](), M.machineMove[kind]?.()]; this.ghostM = new THREE.Mesh(this.mg[kind][0], clay(0, { transparent: true, opacity: 0.75 })); this.ghostM.visible = false; scene.add(this.ghostM); } hooks.refresh(); }
-  path(a, b) { // L-förmig, längere Achse zuerst
-    const out = [], dx = b[0] - a[0], dz = b[1] - a[1]; let xf = Math.abs(dx) >= Math.abs(dz); if (this.build.flip) xf = !xf; let [x, z] = a; const go = (n, ax) => { for (let i = 0; i < Math.abs(n); i++) { const d = ax ? (n > 0 ? 1 : 3) : (n > 0 ? 0 : 2); out.push([x, z, d]); if (ax) x += Math.sign(n); else z += Math.sign(n); } };
-    if (xf) { go(dx, true); go(dz, false); } else { go(dz, false); go(dx, true); } out.push([x, z, out.length ? out[out.length - 1][2] : this.build.dir]); return out;
+  path(a, b, B = this.build) { // L-förmig, längere Achse zuerst
+    const out = [], dx = b[0] - a[0], dz = b[1] - a[1]; let xf = Math.abs(dx) >= Math.abs(dz); if (B.flip) xf = !xf; let [x, z] = a; const go = (n, ax) => { for (let i = 0; i < Math.abs(n); i++) { const d = ax ? (n > 0 ? 1 : 3) : (n > 0 ? 0 : 2); out.push([x, z, d]); if (ax) x += Math.sign(n); else z += Math.sign(n); } };
+    if (xf) { go(dx, true); go(dz, false); } else { go(dz, false); go(dx, true); } out.push([x, z, out.length ? out[out.length - 1][2] : B.dir]); return out;
   }
   buildHover(cell) {
     const b = this.build; if (!b) return; b.b = cell; const g = this.ghost; g.count = 0; if (!cell) { if (this.ghostM) this.ghostM.visible = false; return; }
@@ -201,37 +222,47 @@ export class Game {
   }
   buildDown(cell) { if (this.build) { this.build.a = cell; this.buildHover(cell); } }
   buildUp() {
-    const b = this.build; if (!b || !b.b || !b.a) { if (b) b.a = null; return; } const cell = b.b, a = b.a; b.a = null; let done = 0, end = null;
-    if (b.kind === 'remove') { for (const c of this.path(a, cell)) if (this.remove(c[0], c[1])) done++; }
+    const b = this.build; if (!b || !b.b || !b.a) { if (b) b.a = null; return; } const cell = b.b, a = b.a; b.a = null;
+    if (this.guest) { this.net.cmd(['b', b.kind, b.dir, b.flip ? 1 : 0, ...a, ...cell]); play.place(); return; }
+    const r = this.commit(b, a, cell); if (r.note) hooks.toast(...r.note); r.done ? play.place() : play.no(); hooks.refresh(); this.buildHover(cell);
+  }
+  commit(b, a, cell) { // führt einen Bauauftrag aus, eigener oder der eines Gasts
+    let done = 0, end = null, note = null;
+    if (b.kind === 'remove') { for (const c of this.path(a, cell, b)) if (this.remove(c[0], c[1])) done++; }
     else if (b.kind === 'belt') {
-      const l = this.path(a, cell), s = this.tiles.get(key(...a));
+      const l = this.path(a, cell, b), s = this.tiles.get(key(...a));
       if (s && l.length > 1 && s.kind !== 'ramp' && s.kind !== 'splitter' && !this.accepts(this.nb(s, s.dir), s.dir)) this.setDir(s, l[0][2]); // offene Enden automatisch anschließen
       if (this.beltDirty) this.rebuildBelts();
-      for (let i = 0; i < l.length; i++) { const c = l[i]; if (this.canCross(l, i)) { if (this.makeCross(c[0], c[1])) done++; continue; } if (this.tiles.has(key(c[0], c[1]))) continue; if (!this.canPlace(c[0], c[1])) continue; if (this.s.money < BD.belt.cost) { hooks.toast('Zu wenig Taler', 'Das Band ist nur zum Teil fertig.'); break; } if (this.place('belt', c[0], c[1], c[2])) { done++; end = c; } }
+      for (let i = 0; i < l.length; i++) { const c = l[i]; if (this.canCross(l, i)) { if (this.makeCross(c[0], c[1])) done++; continue; } if (this.tiles.has(key(c[0], c[1]))) continue; if (!this.canPlace(c[0], c[1])) continue; if (this.s.money < BD.belt.cost) { note = ['Zu wenig Taler', 'Das Band ist nur zum Teil fertig.']; break; } if (this.place('belt', c[0], c[1], c[2])) { done++; end = c; } }
       if (end) this.snapEnd(this.tiles.get(key(end[0], end[1])));
-    } else if (this.canPlace(...cell)) { const t = this.place(b.kind, cell[0], cell[1], b.dir); if (t) { done++; this.puff(t.x, t.y + 0.3, t.z, 8, '#fff4dc', 1.5); } else hooks.toast('Zu wenig Taler', 'Es fehlen ' + fmt(this.buildCost(b.kind) - this.s.money) + '.'); }
-    done ? play.place() : play.no(); hooks.refresh(); this.buildHover(cell);
+    } else if (this.canPlace(...cell)) { const t = this.place(b.kind, cell[0], cell[1], b.dir); if (t) { done++; this.puff(t.x, t.y + 0.3, t.z, 8, '#fff4dc', 1.5); } else note = ['Zu wenig Taler', 'Es fehlen ' + fmt(this.buildCost(b.kind) - this.s.money) + '.']; }
+    return { done, note };
   }
   snapEnd(t) { // Bandende sucht sich Rampe, Ballon, Maschine oder Band in der Nachbarschaft
     if (!t || this.nb(t, t.dir)) return; let best = -1, bs = 0;
     for (const d of [(t.dir + 1) % 4, (t.dir + 3) % 4]) { const n = this.nb(t, d); if (!this.accepts(n, d)) continue; const s = n.kind === 'ramp' || n.kind === 'balloon' ? 3 : BD[n.kind].mult || n.kind === 'splitter' ? 2 : 1; if (s > bs) { bs = s; best = d; } } if (best >= 0) this.setDir(t, best);
   }
-  rotateBuild() { const b = this.build; if (!b) return; if (b.a && b.kind === 'belt') b.flip = !b.flip; else { b.dir = (b.dir + 3) % 4; const t = b.b && this.tiles.get(key(...b.b)); if (t && t.kind !== 'ramp') this.setDir(t, (t.dir + 3) % 4); } this.buildHover(b.b); }
+  rotateBuild() { const b = this.build; if (!b) return; if (b.a && b.kind === 'belt') b.flip = !b.flip; else { b.dir = (b.dir + 3) % 4; const t = b.b && this.tiles.get(key(...b.b)); if (t && t.kind !== 'ramp') { if (this.guest) this.net.cmd(['rot', t.cx, t.cz]); else this.setDir(t, (t.dir + 3) % 4); } } this.buildHover(b.b); }
 
   // ---- Ole
   initPlayer() {
-    const P = this.pl = new THREE.Group(), m = M.otter(), mat = clay(), add = (g, x, y, z, par = P) => { const o = new THREE.Group(), e = new THREE.Mesh(g, mat); e.castShadow = e.receiveShadow = true; o.add(e); o.position.set(x, y, z); par.add(o); return o; };
-    const bd = this.bd = new THREE.Group(); P.add(bd); add(m.body, 0, 0, 0, bd); this.o = { head: add(m.head, 0, 1.4, 0, bd), al: add(m.arm, 0.5, 1.18, 0, bd), ar: add(m.arm, -0.5, 1.18, 0, bd), ll: add(m.leg, 0.24, 0.38, 0), lr: add(m.leg, -0.24, 0.38, 0), tail: add(m.tail, 0, 0.5, -0.42, bd), pack: add(m.pack, 0, 1.05, -0.62, bd) };
-    P.scale.setScalar(1.12); scene.add(P); this.setTool();
-    this.vg = {}; const mk = (id, extra) => { const g = new THREE.Group(), b = new THREE.Mesh(M.vehicleGeo[id](), mat); b.castShadow = b.receiveShadow = true; g.add(b); g.body = b; extra?.(g); g.visible = false; scene.add(g); this.vg[id] = g; };
+    this.makeAvatar(this, this.slot);
+    this.arrow = new THREE.Mesh(M.arrowGeo(), clay()); this.arrow.visible = false; scene.add(this.arrow);
+  }
+  makeAvatar(A, slot) {
+    const P = A.pl = new THREE.Group(), m = M.otter(COATS[slot]), mat = clay(), add = (g, x, y, z, par = P) => { const o = new THREE.Group(), e = new THREE.Mesh(g, mat); e.castShadow = e.receiveShadow = true; o.add(e); o.position.set(x, y, z); par.add(o); return o; };
+    const bd = A.bd = new THREE.Group(); P.add(bd); add(m.body, 0, 0, 0, bd); A.o = { head: add(m.head, 0, 1.4, 0, bd), al: add(m.arm, 0.5, 1.18, 0, bd), ar: add(m.arm, -0.5, 1.18, 0, bd), ll: add(m.leg, 0.24, 0.38, 0), lr: add(m.leg, -0.24, 0.38, 0), tail: add(m.tail, 0, 0.5, -0.42, bd), pack: add(m.pack, 0, 1.05, -0.62, bd) };
+    P.scale.setScalar(1.12); scene.add(P); this.setTool(A);
+    A.vg = {}; const mk = (id, extra) => { const g = new THREE.Group(), b = new THREE.Mesh(M.vehicleGeo[id](), mat); b.castShadow = b.receiveShadow = true; g.add(b); g.body = b; extra?.(g); g.visible = false; scene.add(g); A.vg[id] = g; };
     const wh = (g, geo, l) => { g.wh = l.map(([x, y, z]) => { const w = new THREE.Mesh(geo, mat); w.position.set(x, y, z); w.castShadow = true; g.add(w); return w; }); };
     mk('wagen', g => wh(g, M.wheelGeo.wagen(), [[0.72, 0.38, -1.2], [-0.72, 0.38, -1.2], [0.72, 0.38, -2.6], [-0.72, 0.38, -2.6]]));
     mk('buggy', g => wh(g, M.wheelGeo.buggy(), [[1.05, 0.6, 1.05], [-1.05, 0.6, 1.05], [1.05, 0.6, -1.1], [-1.05, 0.6, -1.1]]));
     mk('gleiter', g => { g.prop = new THREE.Mesh(M.propGeo(), mat); g.prop.position.set(0, 1.75, -1.55); g.add(g.prop); });
     mk('krabbler', g => { const lg = M.crabLeg(), cg = M.crabClaw(); g.legs = []; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const o = new THREE.Group(), l = new THREE.Mesh(lg, mat); l.castShadow = true; if (s < 0) l.rotation.y = Math.PI; o.add(l); o.position.set(s * 1.35, 1.75, -0.8 + i * 0.85); o.rotation.y = s * (1 - i) * 0.32; o.ph = (i + (s > 0 ? 1 : 0)) % 2; o.sd = s; g.add(o); g.legs.push(o); } g.claws = [-1, 1].map(s => { const c = new THREE.Mesh(cg, mat); c.castShadow = true; c.position.set(s * 1.55, 1.9, 1.1); c.rotation.y = -s * 0.25; g.add(c); return c; }); });
-    this.arrow = new THREE.Mesh(M.arrowGeo(), clay()); this.arrow.visible = false; scene.add(this.arrow);
   }
-  setTool() { if (this.toolM) this.o.ar.remove(this.toolM); const g = M.toolGeo[this.s.tool](); this.toolM = null; if (g) { this.toolM = new THREE.Mesh(g, clay()); this.toolM.castShadow = true; this.toolM.position.set(0, -0.55, 0.1); this.toolM.rotation.x = -0.75; this.o.ar.add(this.toolM); } }
+  dropAvatar(A) { scene.remove(A.pl); for (const k in A.vg) scene.remove(A.vg[k]); }
+  setTool(only) { for (const A of only ? [only] : [this, ...this.peers.values()]) { if (A.toolM) A.o.ar.remove(A.toolM); const g = M.toolGeo[this.s.tool](); A.toolM = null; if (g) { A.toolM = new THREE.Mesh(g, clay()); A.toolM.castShadow = true; A.toolM.position.set(0, -0.55, 0.1); A.toolM.rotation.x = -0.75; A.o.ar.add(A.toolM); } } }
+  groundY(x, z, veh) { const h = height(x, z); if (veh && VD[veh].hover) return Math.max(h, this.level) + 0.25; const t = this.tileAt(x, z); return t && (!veh || veh === 'wagen') ? h + (t.kind === 'belt' || t.kind === 'cross' ? 0.62 : 0.8) : h; }
   blocked(x, z) { const hv = this.vehicle && VD[this.vehicle].hover; if (x < B.x0 + 6 || x > B.x1 - 6 || z < B.z0 + 6 || z > B.z1 - 6) return 1; const h = height(x, z); if (!hv && h < this.level - 0.75 && h < height(this.pos.x, this.pos.z) + 0.02) return 2; const r = this.vehicle && this.vehicle !== 'wagen' ? 1.3 : 0.55; for (const o of obstacles) if (o.r > 0 && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2 && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.x - this.pos.x) ** 2 + (o.z - this.pos.z) ** 2) return 1; const t = this.tileAt(x, z), t0 = this.tileAt(this.pos.x, this.pos.z); if (t && t !== t0 && t.kind !== 'belt' && t.kind !== 'ramp' && t.kind !== 'hopper' && t.kind !== 'cross' && this.vehicle !== 'krabbler') return 1; return 0; }
   movePlayer(dt) {
     let { x, z } = this.input; const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; } const c = Math.cos(this.cam.yaw), s = Math.sin(this.cam.yaw), wx = x * c + z * s, wz = -x * s + z * c, sp = this.v.speed, k = this.vehicle ? (this.vehicle === 'gleiter' ? 2.2 : 4.5) : 11;
@@ -239,19 +270,19 @@ export class Game {
     const n = Math.max(1, Math.ceil(sp * dt / 0.5)); let hitW = 0; for (let i = 0; i < n; i++) { const nx = this.pos.x + this.vel.x * dt / n, nz = this.pos.z + this.vel.z * dt / n; const a = this.blocked(nx, nz); if (!a) { this.pos.x = nx; this.pos.z = nz; } else { hitW = Math.max(hitW, a); if (!this.blocked(nx, this.pos.z)) { this.pos.x = nx; this.vel.z *= 0.8; } else if (!this.blocked(this.pos.x, nz)) { this.pos.z = nz; this.vel.x *= 0.8; } else { this.vel.multiplyScalar(0.5); if (l > 0.1 && a === 1) { const q = Math.sign(wx * this.vel.z - wz * this.vel.x) || 1, sx = this.pos.x - wz * q * dt * 4, sz = this.pos.z + wx * q * dt * 4; if (!this.blocked(sx, sz)) { this.pos.x = sx; this.pos.z = sz; } } break; } } }
     if (hitW === 2 && l > 0.1 && this.time > (this.wetT || 0)) { this.wetT = this.time + 9; hooks.toast('Hier ist das Meer noch zu tief', this.s.moon < 5 ? 'An der Mondwinde kannst du es weiter zurückziehen.' : 'Weiter draußen wohnt nur noch der Horizont.'); }
     const v = Math.hypot(this.vel.x, this.vel.z); this.moving = v; if (v > 0.4 && l > 0.05) this.yaw = angDamp(this.yaw, Math.atan2(this.vel.x, this.vel.z), this.vehicle && this.vehicle !== 'wagen' ? 6 : 13, dt);
-    const h = height(this.pos.x, this.pos.z), t = this.tileAt(this.pos.x, this.pos.z), hv = this.vehicle && VD[this.vehicle].hover; let gy = h; if (hv) gy = Math.max(h, this.level) + 0.25; else if (t && (!this.vehicle || this.vehicle === 'wagen')) gy = h + (t.kind === 'belt' || t.kind === 'cross' ? 0.62 : 0.8); this.pos.y = damp(this.pos.y, gy, 16, dt);
+    this.pos.y = damp(this.pos.y, this.groundY(this.pos.x, this.pos.z, this.vehicle), 16, dt);
     this.idle = v < 0.5 ? this.idle + dt : 0;
   }
-  animPlayer(dt) {
-    const T = this.time, P = this.pl, o = this.o, v = this.moving, id = this.vehicle, sit = id && id !== 'wagen', V = id && this.vg[id];
-    const e = 1.1, nx = height(this.pos.x - e, this.pos.z) - height(this.pos.x + e, this.pos.z), nz = height(this.pos.x, this.pos.z - e) - height(this.pos.x, this.pos.z + e);
-    if (V) { V.position.copy(this.pos); _n.set(nx, 2 * e, nz).normalize(); if (id === 'gleiter' || id === 'krabbler') _n.lerp(UPV, 0.6).normalize(); _q.setFromUnitVectors(UPV, _n).multiply(new THREE.Quaternion().setFromAxisAngle(UPV, this.yaw)); if (!this.vehPos) { V.quaternion.copy(_q); this.vehPos = 1; } V.quaternion.slerp(_q, 1 - Math.exp(-12 * dt)); V.wh?.forEach((w, i) => { w.rotation.x += v * dt / (id === 'buggy' ? 0.62 : 0.38); }); if (V.prop) { V.prop.rotation.z += dt * (8 + v * 2); V.position.y += Math.sin(T * 2.2) * 0.12; } if (V.legs) { const ph = T * Math.min(16, 3 + v * 0.7), a = clamp(v / 6, 0, 1); V.legs.forEach(L => { const f = Math.sin(ph + L.ph * Math.PI); L.rotation.z = L.sd * (0.05 + Math.max(0, f) * 0.35 * a); L.rotation.x = Math.cos(ph + L.ph * Math.PI) * 0.25 * a; }); V.body.position.y = Math.sin(ph * 2) * 0.1 * a + Math.sin(T * 1.6) * 0.05; V.claws.forEach((c, i) => { c.rotation.x = Math.sin(T * (this.collecting ? 9 : 1.6) + i * 2) * (this.collecting ? 0.35 : 0.1); }); } if (id === 'buggy') V.body.position.y = Math.sin(T * 22) * 0.012 + Math.sin(T * 9) * 0.03 * clamp(v / 10, 0, 1); }
-    P.position.copy(this.pos); if (sit) { const S = { buggy: [0, 0.68, -0.02], gleiter: [0, 0.78, 0.12], krabbler: [0, 2.72, 0.05] }[id]; _p.set(...S).applyQuaternion(V.quaternion); P.position.copy(V.position).add(_p); P.quaternion.copy(V.quaternion); } else P.rotation.set(0, this.yaw, 0);
+  animPlayer(dt, A = this) {
+    const T = this.time, P = A.pl, o = A.o, v = A.moving, id = A.vehicle, sit = id && id !== 'wagen', V = id && A.vg[id];
+    const e = 1.1, nx = height(A.pos.x - e, A.pos.z) - height(A.pos.x + e, A.pos.z), nz = height(A.pos.x, A.pos.z - e) - height(A.pos.x, A.pos.z + e);
+    if (V) { V.position.copy(A.pos); _n.set(nx, 2 * e, nz).normalize(); if (id === 'gleiter' || id === 'krabbler') _n.lerp(UPV, 0.6).normalize(); _q.setFromUnitVectors(UPV, _n).multiply(new THREE.Quaternion().setFromAxisAngle(UPV, A.yaw)); if (!A.vehPos) { V.quaternion.copy(_q); A.vehPos = 1; } V.quaternion.slerp(_q, 1 - Math.exp(-12 * dt)); V.wh?.forEach((w, i) => { w.rotation.x += v * dt / (id === 'buggy' ? 0.62 : 0.38); }); if (V.prop) { V.prop.rotation.z += dt * (8 + v * 2); V.position.y += Math.sin(T * 2.2) * 0.12; } if (V.legs) { const ph = T * Math.min(16, 3 + v * 0.7), a = clamp(v / 6, 0, 1); V.legs.forEach(L => { const f = Math.sin(ph + L.ph * Math.PI); L.rotation.z = L.sd * (0.05 + Math.max(0, f) * 0.35 * a); L.rotation.x = Math.cos(ph + L.ph * Math.PI) * 0.25 * a; }); V.body.position.y = Math.sin(ph * 2) * 0.1 * a + Math.sin(T * 1.6) * 0.05; V.claws.forEach((c, i) => { c.rotation.x = Math.sin(T * (A.collecting ? 9 : 1.6) + i * 2) * (A.collecting ? 0.35 : 0.1); }); } if (id === 'buggy') V.body.position.y = Math.sin(T * 22) * 0.012 + Math.sin(T * 9) * 0.03 * clamp(v / 10, 0, 1); }
+    P.position.copy(A.pos); if (sit) { const S = { buggy: [0, 0.68, -0.02], gleiter: [0, 0.78, 0.12], krabbler: [0, 2.72, 0.05] }[id]; _p.set(...S).applyQuaternion(V.quaternion); P.position.copy(V.position).add(_p); P.quaternion.copy(V.quaternion); } else P.rotation.set(0, A.yaw, 0);
     const w = clamp(v / 7, 0, 1.4), ph = T * (8 + v * 0.42), sw = sit ? 0 : Math.sin(ph) * w;
-    o.ll.rotation.x = sit ? -1.35 : sw * 0.95; o.lr.rotation.x = sit ? -1.35 : -sw * 0.95; o.ll.position.y = o.lr.position.y = 0.38; this.bd.position.y = sit ? 0 : Math.abs(Math.cos(ph)) * 0.13 * w; this.bd.rotation.z = sit ? 0 : Math.sin(ph) * 0.07 * w; this.bd.rotation.x = sit ? 0 : 0.1 * w; this.bd.scale.y = 1 + Math.sin(T * 2.3) * 0.014;
-    o.al.rotation.set(sit ? -1.15 : -sw * 0.8, 0, 0.32 - 0.1 * w); const work = this.collecting && !sit; o.ar.rotation.set(sit ? -1.15 : work ? -0.35 + Math.sin(T * 10) * 0.42 : sw * 0.45 - 0.2, 0, -0.32 + 0.1 * w); if (this.toolM) this.toolM.visible = !sit;
-    o.tail.rotation.set(-0.25 + Math.sin(T * 3) * 0.08, Math.sin(T * (2.4 + w * 5)) * 0.35, 0); o.head.rotation.set(-0.06 + Math.sin(T * 1.7) * 0.03, this.idle > 3 ? Math.sin(T * 0.7) * 0.55 : 0, Math.sin(ph) * 0.05 * w); const f = 0.7 + 0.45 * clamp(this.bagN / this.v.cap, 0, 1); o.pack.scale.set(f, f, f);
-    if (v > 4 && Math.random() < dt * v * (id ? 1.6 : 0.8)) { const h = height(this.pos.x, this.pos.z), wet = h < this.level + 0.1; this.puff(this.pos.x - Math.sin(this.yaw) * (id ? 1.6 : 0.3) + (Math.random() - 0.5), Math.max(h, this.level) + 0.12, this.pos.z - Math.cos(this.yaw) * (id ? 1.6 : 0.3) + (Math.random() - 0.5), 1, wet ? '#eafaff' : REGIONS[Math.max(0, this.region)].sand, id ? 1.3 : 0.75); }
+    o.ll.rotation.x = sit ? -1.35 : sw * 0.95; o.lr.rotation.x = sit ? -1.35 : -sw * 0.95; o.ll.position.y = o.lr.position.y = 0.38; A.bd.position.y = sit ? 0 : Math.abs(Math.cos(ph)) * 0.13 * w; A.bd.rotation.z = sit ? 0 : Math.sin(ph) * 0.07 * w; A.bd.rotation.x = sit ? 0 : 0.1 * w; A.bd.scale.y = 1 + Math.sin(T * 2.3) * 0.014;
+    o.al.rotation.set(sit ? -1.15 : -sw * 0.8, 0, 0.32 - 0.1 * w); const work = A.collecting && !sit; o.ar.rotation.set(sit ? -1.15 : work ? -0.35 + Math.sin(T * 10) * 0.42 : sw * 0.45 - 0.2, 0, -0.32 + 0.1 * w); if (A.toolM) A.toolM.visible = !sit;
+    o.tail.rotation.set(-0.25 + Math.sin(T * 3) * 0.08, Math.sin(T * (2.4 + w * 5)) * 0.35, 0); o.head.rotation.set(-0.06 + Math.sin(T * 1.7) * 0.03, A.idle > 3 ? Math.sin(T * 0.7) * 0.55 : 0, Math.sin(ph) * 0.05 * w); const f = 0.7 + 0.45 * (A === this ? clamp(this.bagN / this.v.cap, 0, 1) : A.fill); o.pack.scale.set(f, f, f);
+    if (v > 4 && Math.random() < dt * v * (id ? 1.6 : 0.8)) { const h = height(A.pos.x, A.pos.z), wet = h < this.level + 0.1; this.puff(A.pos.x - Math.sin(A.yaw) * (id ? 1.6 : 0.3) + (Math.random() - 0.5), Math.max(h, this.level) + 0.12, A.pos.z - Math.cos(A.yaw) * (id ? 1.6 : 0.3) + (Math.random() - 0.5), 1, wet ? '#eafaff' : REGIONS[Math.max(0, A.region)].sand, id ? 1.3 : 0.75); }
   }
 
   // ---- Gebäude, Möwen, Krebse, Mondseil
@@ -295,21 +326,40 @@ export class Game {
     this.dt = dt; this.time += dt; U.time.value += dt; const s = this.s, playing = this.mode === 'play';
     if (this.mode !== 'title') s.playtime += dt;
     if (playing) { this.movePlayer(dt); this.interact(dt); }
-    this.tickTiles(dt); this.deadScan(); this.tickSurge(dt);
-    const I = this.inc; I.t += dt; if (I.t >= 1) { I.ema = lerp(I.ema, I.acc / I.t, 0.05); I.bema = lerp(I.bema, I.belt / I.t, 0.06); I.acc = I.belt = I.t = 0; const q = this.questInfo(); if (q?.done && playing) { s.quest++; s.money += q.q.reward; play.quest(); hooks.quest(q.q); hooks.refresh(); } }
+    this.tickTiles(dt); if (this.guest) return; this.deadScan(); this.tickSurge(dt);
+    const I = this.inc; I.t += dt; if (I.t >= 1) { I.ema = lerp(I.ema, I.acc / I.t, 0.05); I.bema = lerp(I.bema, I.belt / I.t, 0.06); I.acc = I.belt = I.t = 0; const q = this.questInfo(); if (q?.done && playing) { s.money += q.q.reward; this.emit('q', s.quest); this.questDone(s.quest); } }
   }
+  questDone(i) { this.s.quest = i + 1; play.quest(); hooks.quest(QUESTS[i]); hooks.refresh(); }
   deadScan() { this.di = ((this.di || 0) + 1) % 24; const n = this.dead.length; if (!n) return; for (let i = this.di; i < this.dead.length; i += 24) if (this.dead[i][0] < this.time) { const it = this.dead[i][1]; this.dead[i] = this.dead[this.dead.length - 1]; this.dead.pop(); this.spawn(it); } }
   interact(dt) {
     const p = this.pos, T = this.time; this.collecting = this.collectAt(p.x, p.z, this.v.radius, this.v.power, dt) > 0 && this.bagN < this.v.cap;
     const r = regionAt(p.x, p.z); if (r !== this.region) { const first = this.region < 0; this.region = r; if (!first) hooks.region(REGIONS[r]); }
     let near = null; for (const k in PLACES) if (PLACES[k].r && Math.hypot(p.x - PLACES[k].x, p.z - PLACES[k].z) < PLACES[k].r + 2) near = k; if (near !== this.near) { this.near = near; hooks.refresh(); }
-    if (near === 'markt' && this.bagN) { let a = 0, n = 0; this.drain(Math.max(1, Math.ceil(this.v.cap * 1.1 * dt)), (t, c) => { a += this.price(t) * c; n += c; if (this.fly.length < 160 && Math.random() < 0.5) this.fly.push({ t, a: v3(p.x, p.y + 1.8, p.z), b: v3(PLACES.markt.x + (Math.random() - 0.5) * 4, height(PLACES.markt.x, PLACES.markt.z) + 1.7, PLACES.markt.z + 1), k: 0, d: 0.4, y: 2.5 }); }); this.earn(a); this.s.stat.sold += n; this.sellSum = (this.sellSum || 0) + a; if (T > (this.sellT || 0) || !this.bagN) { this.sellT = T + 0.28; hooks.float('+' + fmt(this.sellSum), p.x, p.y + 3.2, p.z); this.sellSum = 0; play.coin(); this.puff(p.x, p.y + 1.5, p.z, 3, '#ffcf4a', 1.4); } }
-    if (this.bagN && !this.build) for (const t of this.list) if (t.kind === 'hopper' && Math.hypot(t.x - p.x, t.z - p.z) < 2.8) { this.drain(Math.max(1, Math.ceil(this.v.cap * 1.1 * dt)), (k, c) => { t.buf[k] = (t.buf[k] || 0) + c; if (this.fly.length < 160 && Math.random() < 0.5) this.fly.push({ t: k, a: v3(p.x, p.y + 1.8, p.z), b: v3(t.x, t.y + 2, t.z), k: 0, d: 0.35, y: 2 }); }); play.place(); break; }
-    let dig = -1; FIND_POS.forEach((f, i) => { if (FINDS[i].r <= this.s.moon && !this.s.finds.includes(i) && Math.hypot(f.x - p.x, f.z - p.z) < 3.4) dig = i; }); if (dig >= 0) { this.findT += dt; if (Math.random() < 0.3) this.puff(FIND_POS[dig].x, height(FIND_POS[dig].x, FIND_POS[dig].z) + 0.5, FIND_POS[dig].z, 1, '#ffe08a', 1.2); if (this.findT > 1.1) { this.findT = 0; this.s.finds.push(dig); this.calc(); this.burst(p, 26, '#ffd24d'); play.quest(); hooks.find?.(FINDS[dig]); hooks.refresh(); } } else this.findT = 0;
+    if (near === 'markt' && this.bagN) { let a = 0, n = 0; const out = {}; this.drain(Math.max(1, Math.ceil(this.v.cap * 1.1 * dt)), (t, c) => { a += this.price(t) * c; n += c; out[t] = (out[t] || 0) + c; if (this.fly.length < 160 && Math.random() < 0.5) this.fly.push({ t, a: v3(p.x, p.y + 1.8, p.z), b: v3(PLACES.markt.x + (Math.random() - 0.5) * 4, height(PLACES.markt.x, PLACES.markt.z) + 1.7, PLACES.markt.z + 1), k: 0, d: 0.4, y: 2.5 }); }); this.earn(a); this.s.stat.sold += n; if (this.guest) this.net.cmd(['sell', out]); this.sellSum = (this.sellSum || 0) + a; if (T > (this.sellT || 0) || !this.bagN) { this.sellT = T + 0.28; hooks.float('+' + fmt(this.sellSum), p.x, p.y + 3.2, p.z); this.sellSum = 0; play.coin(); this.puff(p.x, p.y + 1.5, p.z, 3, '#ffcf4a', 1.4); } }
+    if (this.bagN && !this.build) for (const t of this.list) if (t.kind === 'hopper' && Math.hypot(t.x - p.x, t.z - p.z) < 2.8) { const out = {}; this.drain(Math.max(1, Math.ceil(this.v.cap * 1.1 * dt)), (k, c) => { out[k] = (out[k] || 0) + c; if (!this.guest) t.buf[k] = (t.buf[k] || 0) + c; if (this.fly.length < 160 && Math.random() < 0.5) this.fly.push({ t: k, a: v3(p.x, p.y + 1.8, p.z), b: v3(t.x, t.y + 2, t.z), k: 0, d: 0.35, y: 2 }); }); if (this.guest) this.net.cmd(['hop', t.cx, t.cz, out]); else this.emit('h', t.cx, t.cz, out); play.place(); break; }
+    let dig = -1; FIND_POS.forEach((f, i) => { if (FINDS[i].r <= this.s.moon && !this.s.finds.includes(i) && Math.hypot(f.x - p.x, f.z - p.z) < 3.4) dig = i; }); if (dig >= 0) { this.findT += dt; if (Math.random() < 0.3) this.puff(FIND_POS[dig].x, height(FIND_POS[dig].x, FIND_POS[dig].z) + 0.5, FIND_POS[dig].z, 1, '#ffe08a', 1.2); if (this.findT > 1.1) { this.findT = 0; if (this.guest) this.net.cmd(['find', dig]); else this.addFind(dig, 0); } } else this.findT = 0;
   }
+  addFind(i, slot) { if (this.s.finds.includes(i)) return; this.s.finds.push(i); this.calc(); this.emit('f', i, slot); if (slot === this.slot) this.burst(this.pos, 26, '#ffd24d'); play.quest(); hooks.find?.(FINDS[i]); hooks.refresh(); }
   tickSurge(dt) { // Springflut: Goldmuscheln für kurze Zeit
-    const S = this.surge; if (this.mode !== 'play' || this.s.playtime < 150) return; if (S.t > 0) { S.t -= dt; if (S.t <= 0) { for (const b of [...this.bonus]) this.unlist(b); this.bonus = []; S.next = 210 + Math.random() * 120; } return; } S.next -= dt; if (S.next > 0) return; S.t = 40; let n = 0;
-    for (let i = 0; i < 90 && n < 24; i++) { const a = Math.random() * TAU, d = 7 + Math.random() * 26, x = this.pos.x + Math.cos(a) * d, z = this.pos.z + Math.sin(a) * d; if (height(x, z) < this.level + 0.2 || this.tileAt(x, z) || obstacles.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < o.r * o.r)) continue; const it = { t: GOLD, r: this.region, wob: 0 }; this.spawn(it, x, z); this.bonus.push(it); n++; this.puff(x, height(x, z) + 0.4, z, 3, '#eafaff', 1.6); } play.quest(); hooks.toast('Springflut', 'Goldmuscheln! Sie bleiben nur 40 Sekunden liegen.', 'gold');
+    const S = this.surge; if (this.guest || this.mode !== 'play' || this.s.playtime < 150) return; if (S.t > 0) { S.t -= dt; if (S.t <= 0) { this.endGold(); this.emit('gx'); S.next = 210 + Math.random() * 120; } return; } S.next -= dt; if (S.next > 0) return; S.t = 40; const out = [];
+    for (const A of [this, ...this.peers.values()]) for (let i = 0, n = 0; i < 90 && n < 24; i++) { const a = Math.random() * TAU, d = 7 + Math.random() * 26, x = r2(A.pos.x + Math.cos(a) * d), z = r2(A.pos.z + Math.sin(a) * d); if (height(x, z) < this.level + 0.2 || this.tileAt(x, z) || obstacles.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < o.r * o.r)) continue; out.push([++this.gid, x, z]); n++; }
+    this.startGold(out); this.emit('gold', out);
+  }
+  startGold(l) { l.forEach(a => this.addGold(a)); play.quest(); hooks.toast('Springflut', 'Goldmuscheln! Sie bleiben nur 40 Sekunden liegen.', 'gold'); }
+  endGold() { for (const b of this.bonus) this.unlist(b); this.bonus = []; }
+
+  tickPeers(dt) { // Mitspieler: Position kommt zwölfmal pro Sekunde, dazwischen wird weitergerechnet
+    for (const A of this.peers.values()) {
+      A.to.x += A.vel.x * dt; A.to.z += A.vel.z * dt; const d = Math.hypot(A.to.x - A.pos.x, A.to.z - A.pos.z); if (d > 30) A.pos.set(A.to.x, height(A.to.x, A.to.z), A.to.z); else { A.pos.x = damp(A.pos.x, A.to.x, 12, dt); A.pos.z = damp(A.pos.z, A.to.z, 12, dt); }
+      A.pos.y = damp(A.pos.y, this.groundY(A.pos.x, A.pos.z, A.vehicle), 16, dt); A.yaw = angDamp(A.yaw, A.toYaw, 12, dt); A.moving = Math.hypot(A.vel.x, A.vel.z); A.idle = A.moving < 0.5 ? A.idle + dt : 0; A.region = regionAt(A.pos.x, A.pos.z);
+      for (const k in A.vg) A.vg[k].visible = k === A.vehicle; this.animPlayer(dt, A);
+    }
+  }
+  addPeer(slot, name) { const h = this.peers.get(slot)?.pos || this.pos, A = { slot, name, pos: h.clone(), to: h.clone(), vel: v3(), yaw: 0, toYaw: 0, moving: 0, idle: 0, vehicle: null, collecting: false, fill: 0, region: 0 }; this.makeAvatar(A, slot); this.peers.set(slot, A); this.burst(A.pos, 18, COATS[slot][0]); return A; }
+  dropPeer(slot) { const A = this.peers.get(slot); if (!A) return; this.dropAvatar(A); this.peers.delete(slot); }
+  snapshot(slot) { // vollständiger Weltstand für einen neuen Gast
+    const s = JSON.parse(JSON.stringify(this.serialize())), dry = height(this.pos.x, this.pos.z) > this.level - 0.5; s.bag = {}; s.pos = dry ? [this.pos.x, this.pos.z] : [4, 8];
+    return { slot, s, items: this.items.map(packItem), bonus: this.bonus.map(b => [b.gid, b.x, b.z]), lanes: this.list.map(t => t.side ? [t.items.map(pack), t.side.map(pack)] : [t.items.map(pack)]) };
   }
 
   // ---- Zeichnen
@@ -321,7 +371,7 @@ export class Game {
     this.drawTiles(); for (const m of this.im) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
     if (this.beltDirty || this.pos.distanceToSquared(this.bpos) > 900) this.rebuildBelts(); this.beltTex.offset.y = -(this.time * this.v.belt) % 1;
     let n = 0; this.puffs = this.puffs.filter(p => { p.t += dt / p.d; if (p.t >= 1) return false; p.vy -= dt * 3; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; this.puffM.setMatrixAt(n, _m.compose(_p.set(p.x, p.y, p.z), _q.identity(), _s.setScalar(p.s * Math.sin(Math.min(1, p.t * 1.4 + 0.2) * Math.PI)))); this.puffM.setColorAt(n++, _col.set(p.c)); return true; }); this.puffM.count = n; this.puffM.instanceMatrix.needsUpdate = true; this.puffM.instanceColor.needsUpdate = true;
-    if (this.mode !== 'title' || true) this.animPlayer(dt); FINDS.forEach((f, i) => { const on = f.r <= s.moon && !s.finds.includes(i), P = FIND_POS[i]; this.finds.setMatrixAt(i, _m.compose(_p.set(P.x, height(P.x, P.z), P.z), _q.setFromAxisAngle(UPV, i), _s.setScalar(on ? 1.15 + Math.sin(T * 3 + i) * 0.06 : 0))); if (on && Math.random() < dt * 2.4 && Math.hypot(P.x - fx, P.z - fz) < 90) this.puff(P.x + (Math.random() - 0.5), height(P.x, P.z) + 0.8, P.z + (Math.random() - 0.5), 1, '#ffe27a', 1.1); }); this.finds.instanceMatrix.needsUpdate = true;
+    if (this.mode !== 'title' || true) this.animPlayer(dt); this.tickPeers(dt); FINDS.forEach((f, i) => { const on = f.r <= s.moon && !s.finds.includes(i), P = FIND_POS[i]; this.finds.setMatrixAt(i, _m.compose(_p.set(P.x, height(P.x, P.z), P.z), _q.setFromAxisAngle(UPV, i), _s.setScalar(on ? 1.15 + Math.sin(T * 3 + i) * 0.06 : 0))); if (on && Math.random() < dt * 2.4 && Math.hypot(P.x - fx, P.z - fz) < 90) this.puff(P.x + (Math.random() - 0.5), height(P.x, P.z) + 0.8, P.z + (Math.random() - 0.5), 1, '#ffe27a', 1.1); }); this.finds.instanceMatrix.needsUpdate = true;
     this.tickAmbient(dt); this.tickCamera(dt); this.tickMoon();
     const t = this.mode === 'play' && !this.build ? this.target() : null; this.arrow.visible = !!t && Math.hypot(t.x - fx, t.z - fz) > 6; if (t) { this.arrow.position.set(t.x, height(t.x, t.z) + (t.solid > 2 ? 7.5 : 4.2) + Math.sin(T * 3.4) * 0.45, t.z); this.arrow.rotation.y = T * 1.6; }
     const far = this.mode !== 'play'; U.fogR.value.set(damp(U.fogR.value.x, far ? 150 : 75, 2, dt), damp(U.fogR.value.y, far ? 760 : 330, 2, dt)); this.tint.lerp(_col.set(REGIONS[Math.max(0, this.region)].fog), 1 - Math.exp(-1.2 * dt)); U.grid.value = damp(U.grid.value, this.build ? 1 : 0, 8, dt); U.focus.value.copy(this.pos); U.ring.value.set(this.pos.x, this.pos.z, this.v.radius, damp(U.ring.value.w, this.mode === 'play' && !this.build ? (this.collecting ? 0.75 : 0.32) : 0, 8, dt)); finalPass.uniforms.tilt.value = damp(finalPass.uniforms.tilt.value, this.mode === 'play' && !this.build ? 1 : 0.15, 4, dt);

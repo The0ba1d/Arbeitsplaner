@@ -2,17 +2,19 @@ import { initRenderer, buildTerrain, buildWater, buildDecor, render, setQuality,
 import { Game, freshState, hooks } from './game.js';
 import * as ui from './ui.js';
 import * as audio from './audio.js';
-import { fmt } from './data.js';
+import { fmt, TOOLS, VEHICLES } from './data.js';
 import { clamp } from './util.js';
+import { Net, connect, kind } from './net.js';
 
 const KEY = 'ebbe-und-fund-v1', $ = ui.$;
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const write = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* privat surfen: dann eben ohne */ } };
 const valid = s => { if (!s || s.v !== 1 || typeof s.money !== 'number') return null; const f = freshState(); return { ...f, ...s, stat: { ...f.stat, ...s.stat } }; };
 const parseCode = c => { try { return valid(JSON.parse(decodeURIComponent(escape(atob(c.trim()))))); } catch { return null; } };
-let g, frozen = false;
-const save = () => { if (g && !frozen && g.mode !== 'title') write(g.serialize()); };
+let g, frozen = false, net = null, fixed;
+const save = () => { if (g && !frozen && !g.guest && g.mode !== 'title') write(g.serialize()); };
 const api = {
+  koop: { kind, get net() { return net; }, open: openWorld, join: joinWorld, leave: leaveWorld },
   exportCode: () => btoa(unescape(encodeURIComponent(JSON.stringify(g.serialize())))), parseCode,
   restart(s) { frozen = true; if (s) { s.last = 0; write(s); } else try { localStorage.removeItem(KEY); } catch { /**/ } try { sessionStorage.setItem('ef-go', '1'); } catch { /**/ } location.reload(); },
 };
@@ -23,26 +25,44 @@ async function boot() {
   try { initRenderer($('c')); } catch { $('play').textContent = 'Dieses Gerät unterstützt kein WebGL 2'; return; }
   const saved = valid(read()); await tick();
   const terr = buildTerrain(); await tick(); buildWater(); buildDecor(); await tick();
-  g = new Game(saved || freshState()); const small = Math.min(screen.width, screen.height) < 700; setQuality(g.s.quality >= 0 ? g.s.quality : small ? 1 : 2); await tick();
+  fixed = new Set(scene.children); g = new Game(saved || freshState()); const small = Math.min(screen.width, screen.height) < 700; setQuality(g.s.quality >= 0 ? g.s.quality : small ? 1 : 2); await tick();
   ui.initUI(g, terr, api); ui.buildThumbs(); audio.setOn(g.s.sound);
-  Object.assign(hooks, { toast: ui.toast, float: ui.float, region: ui.regionTitle, refresh: ui.refresh, quest: q => { ui.toast('Geschafft!', q.reward ? '+' + fmt(q.reward) + ' Taler' : q.t); const e = $('quest'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }, find: f => ui.toast(f.name, f.text, 'gold'), cine: on => { $('lb').classList.toggle('on', on); $('hud').classList.toggle('off', on); } });
+  Object.assign(hooks, { toast: ui.toast, float: ui.float, region: ui.regionTitle, refresh: ui.refresh, quest: q => { ui.toast('Geschafft!', q.reward ? '+' + fmt(q.reward) + ' Taler' : q.t); const e = $('quest'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }, find: f => ui.toast(f.name, f.text, 'gold'), note: (slot, k, i) => { if (slot !== g.slot && g.net) ui.toast((k === 'tool' ? TOOLS : VEHICLES)[i].name, (slot ? g.peers.get(slot)?.name : g.guest ? g.peers.get(0)?.name : '') + ' hat eingekauft.'); }, cine: on => { $('lb').classList.toggle('on', on); $('hud').classList.toggle('off', on); } });
   input(); requestAnimationFrame(loop); await new Promise(r => setTimeout(r, 60));
   const b = $('play'); b.disabled = false; b.textContent = saved ? 'Weiterspielen' : 'Spielen'; b.onclick = () => begin(saved);
   let go = null; try { go = sessionStorage.getItem('ef-go'); sessionStorage.removeItem('ef-go'); } catch { /**/ } if (go) begin(saved);
-  setInterval(save, 8000); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); hiddenAt = Date.now(); } else if (hiddenAt && g.mode === 'play') { away((Date.now() - hiddenAt) / 1000); hiddenAt = 0; } audio.pause(document.hidden); });
+  $('coop').hidden = false; $('coop').onclick = ui.coopMenu;
+  const msg = take('ef-msg'), jn = take('ef-join'); if (msg) ui.dialog('Zurück am eigenen Strand', msg, [['Alles klar']]);
+  if (kind === 'steam') { steam.onjoin(id => joinWorld('', id)); const id = jn || await steam.pending(); if (id) joinWorld('', id); }
+  setInterval(save, 8000); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); hiddenAt = Date.now(); } else if (hiddenAt && g.mode === 'play') { if (!net) away((Date.now() - hiddenAt) / 1000); hiddenAt = 0; } if (!net) audio.pause(document.hidden); });
   window.__game = g;
 }
 let hiddenAt = 0;
 function away(sec) { const inc = g.inc.bema; sec = Math.min(sec, 8 * 3600); if (sec < 60 || inc < 0.5) return; const a = inc * sec * 0.5; g.s.money += a; g.s.total += a; g.s.allTime += a; ui.dialog('Willkommen zurück', 'Die Bänder liefen ' + (sec < 5400 ? Math.round(sec / 60) + ' Minuten' : (sec / 3600).toFixed(1).replace('.', ',') + ' Stunden') + ' ohne dich weiter und haben verdient:', [['Danke, Bänder']], '+' + fmt(a)); }
-function begin(saved) { if (g.mode !== 'title') return; audio.start(); g.enter(); $('title').classList.add('go'); setTimeout(() => { $('title').hidden = true; }, 700); $('hud').hidden = false; ui.refresh(); $('c').focus?.(); if (saved?.last) away((Date.now() - saved.last) / 1000); }
+const take = k => { try { const v = sessionStorage.getItem(k); sessionStorage.removeItem(k); return v; } catch { return null; } }, keep = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /**/ } };
+
+// ---- Koop: eigene Welt öffnen, einer fremden beitreten, zurückkehren
+const link = { changed: () => ui.refresh(), start: swapWorld, ended(why) { net = null; if (g.guest) { keep('ef-msg', why); location.reload(); } else { ui.closeDialog(); ui.refresh(); ui.dialog('Verbindung beendet', why, [['Alles klar']]); } } };
+let busy = false;
+async function openWorld() { if (net || busy) return; busy = true; try { const t = await connect(true); if (g.mode === 'title') begin(valid(read())); net = new Net(t, link, g); ui.refresh(); ui.open('koop'); } catch (e) { ui.dialog('Das hat nicht geklappt', e.message, [['Alles klar']]); } busy = false; }
+async function joinWorld(code, lobby = null) {
+  if (busy) return; save(); if (g.guest) { if (lobby) keep('ef-join', lobby); net?.stop(); location.reload(); return; } if (net) leaveWorld(); busy = true; let off = false; ui.close(); ui.dialog('Verbinde …', 'Der Strand des Gastgebers wird geladen.', [['Abbrechen', () => { off = true; net?.stop(); net = null; }]]);
+  try { const t = await connect(false, code, lobby); if (off) t.leave(); else net = new Net(t, link); } catch (e) { if (!off) ui.dialog('Das hat nicht geklappt', e.message, [['Alles klar']]); } busy = false;
+}
+function leaveWorld() { if (!net) return; net.stop(); net = null; if (g.guest) location.reload(); else { ui.refresh(); ui.toast('Welt geschlossen', 'Du spielst wieder allein.'); } }
+function swapWorld(snap) { // eigene Welt aus der Szene nehmen, die des Gastgebers aufbauen
+  save(); Object.assign(snap.s, { sound: g.s.sound, quality: g.s.quality }); for (const o of [...scene.children]) if (!fixed.has(o)) { scene.remove(o); o.traverse(x => { x.geometry?.dispose(); if (x.isInstancedMesh) x.dispose(); }); }
+  g = window.__game = new Game(snap.s, snap); ui.setGame(g); ui.closeDialog(); $('lb').classList.remove('on'); $('hud').classList.remove('off'); begin(null, true); return g;
+}
+function begin(saved, now) { if (g.mode !== 'title') return; audio.start(); g.enter(); $('title').classList.add('go'); setTimeout(() => { $('title').hidden = true; }, now ? 0 : 700); $('hud').hidden = false; ui.refresh(); $('c').focus?.(); if (saved?.last) away((Date.now() - saved.last) / 1000); }
 
 // ---- Steuerung
 const keys = new Set();
 function input() {
   const c = $('c'); let drag = null, joy = null, pinch = null; const pts = new Map(), ndc = e => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2], lock = () => $('dlg').hidden === false;
   addEventListener('keydown', e => {
-    if (e.target.tagName === 'TEXTAREA') { if (e.key === 'Escape') ui.close(); return; } if (e.ctrlKey || e.metaKey) return; const k = e.code; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k) && e.target.tagName !== 'BUTTON') e.preventDefault(); keys.add(k); if (e.repeat || g.mode !== 'play' || lock()) return;
-    const ch = e.key.toLowerCase(); if (ch === 'b') ui.toggleBuild(); else if (ch === 'f') g.toggleRide(); else if (ch === 'e') ui.act(); else if (ch === 'r') g.rotateBuild(); else if (ch === 'x') g.setBuild(g.build?.kind === 'remove' ? 'belt' : 'remove'); else if (ch === 't') tog('werkzeug'); else if (ch === 'o') tog('mond'); else if (ch === 'l') tog('fund'); else if (ch === 'm') tog('karte'); else if (k === 'Escape') { if (ui.isOpen()) ui.close(); else if (g.build) g.setBuild(null); }
+    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') { if (e.key === 'Escape') ui.close(); return; } if (e.ctrlKey || e.metaKey) return; const k = e.code; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k) && e.target.tagName !== 'BUTTON') e.preventDefault(); keys.add(k); if (e.repeat || g.mode !== 'play' || lock()) return;
+    const ch = e.key.toLowerCase(); if (ch === 'b') ui.toggleBuild(); else if (ch === 'f') g.toggleRide(); else if (ch === 'e') ui.act(); else if (ch === 'r') g.rotateBuild(); else if (ch === 'x') g.setBuild(g.build?.kind === 'remove' ? 'belt' : 'remove'); else if (ch === 't') tog('werkzeug'); else if (ch === 'o') tog('mond'); else if (ch === 'l') tog('fund'); else if (ch === 'm') tog('karte'); else if (ch === 'k' && kind) tog('koop'); else if (k === 'Escape') { if (ui.isOpen()) ui.close(); else if (g.build) g.setBuild(null); }
   });
   const tog = t => ui.isOpen() ? ui.close() : ui.open(t);
   addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); joy = null; g.joy = null; });
@@ -68,9 +88,11 @@ function input() {
 function readInput() { const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0; const lock = !$('dlg').hidden; g.input.x = lock ? 0 : k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'); g.input.z = lock ? 0 : k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp'); if (g.joy) Object.assign(g.input, g.joy); g.cam.yaw += (k('Comma') - k('Period')) * 0.03; }
 
 // ---- Schleife mit automatischer Anpassung an schwache Geräte
-let lastT = 0, slowF = 0, frames = 0, spent = 0;
+let lastR = 0, lastT = 0, slowF = 0, frames = 0, spent = 0;
 function loop(t) {
-  requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; const dt = Math.min(raw || 0.016, 0.1); readInput(); g.step(dt); g.draw(dt); ui.tickUI(dt); render();
+  requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; lastR = performance.now(); const dt = Math.min(raw || 0.016, 0.1); readInput(); g.step(dt); net?.tick(); g.draw(dt); ui.tickUI(dt); render();
   if (document.hidden || g.mode !== 'play' || raw > 0.5) return; frames++; spent += raw; if (spent > 3) { const fps = frames / spent; frames = spent = 0; if (fps < 40 && g.s.quality < 0) { if (++slowF >= 2) { slowF = 0; if (quality.ratio > 0.75) { quality.ratio -= 0.2; resize(); } else if (quality.level > 0) setQuality(quality.level - 1); } } else slowF = 0; }
 }
+// Verdecktes Fenster: Bilder pausieren, aber die gemeinsame Welt läuft weiter
+setInterval(() => { if (!net) return; const n = performance.now(); let d = Math.min(3, (n - lastR) / 1000); if (d < 0.3) return; lastR = n; if (g.mode === 'cine') { for (; d > 0; d -= 0.1) g.tickCamera(0.1); } else for (; d > 0; d -= 0.1) { g.input.x = g.input.z = 0; g.step(0.1); if (g.guest) g.tickPeers(0.1); } net.tick(); }, 100);
 boot();
