@@ -1,0 +1,76 @@
+import { initRenderer, buildTerrain, buildWater, buildDecor, render, setQuality, quality, resize, renderer, scene, camera, setDay, U } from './gfx.js';
+import { Game, freshState, hooks } from './game.js';
+import * as ui from './ui.js';
+import * as audio from './audio.js';
+import { fmt } from './data.js';
+import { clamp } from './util.js';
+
+const KEY = 'ebbe-und-fund-v1', $ = ui.$;
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+const write = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* privat surfen: dann eben ohne */ } };
+const valid = s => { if (!s || s.v !== 1 || typeof s.money !== 'number') return null; const f = freshState(); return { ...f, ...s, stat: { ...f.stat, ...s.stat } }; };
+const parseCode = c => { try { return valid(JSON.parse(decodeURIComponent(escape(atob(c.trim()))))); } catch { return null; } };
+let g, frozen = false;
+const save = () => { if (g && !frozen && g.mode !== 'title') write(g.serialize()); };
+const api = {
+  exportCode: () => btoa(unescape(encodeURIComponent(JSON.stringify(g.serialize())))), parseCode,
+  restart(s) { frozen = true; if (s) { s.last = 0; write(s); } else try { localStorage.removeItem(KEY); } catch { /**/ } try { sessionStorage.setItem('ef-go', '1'); } catch { /**/ } location.reload(); },
+};
+
+async function boot() {
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 800))]);
+  try { initRenderer($('c')); } catch { $('play').textContent = 'Dieses Gerät unterstützt kein WebGL 2'; return; }
+  const saved = valid(read()); await tick();
+  const terr = buildTerrain(); await tick(); buildWater(); buildDecor(); await tick();
+  g = new Game(saved || freshState()); const small = Math.min(screen.width, screen.height) < 700; setQuality(g.s.quality >= 0 ? g.s.quality : small ? 1 : 2); await tick();
+  ui.initUI(g, terr, api); ui.buildThumbs(); audio.setOn(g.s.sound);
+  Object.assign(hooks, { toast: ui.toast, float: ui.float, region: ui.regionTitle, refresh: ui.refresh, quest: q => { ui.toast('Geschafft!', q.reward ? '+' + fmt(q.reward) + ' Taler' : q.t); const e = $('quest'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }, find: f => ui.toast(f.name, f.text, 'gold'), cine: on => { $('lb').classList.toggle('on', on); $('hud').classList.toggle('off', on); } });
+  input(); requestAnimationFrame(loop); await new Promise(r => setTimeout(r, 60));
+  const b = $('play'); b.disabled = false; b.textContent = saved ? 'Weiterspielen' : 'Spielen'; b.onclick = () => begin(saved);
+  let go = null; try { go = sessionStorage.getItem('ef-go'); sessionStorage.removeItem('ef-go'); } catch { /**/ } if (go) begin(saved);
+  setInterval(save, 8000); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); hiddenAt = Date.now(); } else if (hiddenAt && g.mode === 'play') { away((Date.now() - hiddenAt) / 1000); hiddenAt = 0; } audio.pause(document.hidden); });
+  window.__game = g;
+}
+let hiddenAt = 0;
+function away(sec) { const inc = g.inc.bema; sec = Math.min(sec, 8 * 3600); if (sec < 60 || inc < 0.5) return; const a = inc * sec * 0.5; g.s.money += a; g.s.total += a; g.s.allTime += a; ui.dialog('Willkommen zurück', 'Die Bänder liefen ' + (sec < 5400 ? Math.round(sec / 60) + ' Minuten' : (sec / 3600).toFixed(1).replace('.', ',') + ' Stunden') + ' ohne dich weiter und haben verdient:', [['Danke, Bänder']], '+' + fmt(a)); }
+function begin(saved) { if (g.mode !== 'title') return; audio.start(); g.enter(); $('title').classList.add('go'); setTimeout(() => { $('title').hidden = true; }, 700); $('hud').hidden = false; ui.refresh(); $('c').focus?.(); if (saved?.last) away((Date.now() - saved.last) / 1000); }
+
+// ---- Steuerung
+const keys = new Set();
+function input() {
+  const c = $('c'); let drag = null, joy = null, pinch = null; const pts = new Map(), ndc = e => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2], lock = () => $('dlg').hidden === false;
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'TEXTAREA') { if (e.key === 'Escape') ui.close(); return; } if (e.ctrlKey || e.metaKey) return; const k = e.code; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k) && e.target.tagName !== 'BUTTON') e.preventDefault(); keys.add(k); if (e.repeat || g.mode !== 'play' || lock()) return;
+    const ch = e.key.toLowerCase(); if (ch === 'b') ui.toggleBuild(); else if (ch === 'f') g.toggleRide(); else if (ch === 'e') ui.act(); else if (ch === 'r') g.rotateBuild(); else if (ch === 'x') g.setBuild(g.build?.kind === 'remove' ? 'belt' : 'remove'); else if (ch === 't') tog('werkzeug'); else if (ch === 'o') tog('mond'); else if (ch === 'l') tog('fund'); else if (ch === 'm') tog('karte'); else if (k === 'Escape') { if (ui.isOpen()) ui.close(); else if (g.build) g.setBuild(null); }
+  });
+  const tog = t => ui.isOpen() ? ui.close() : ui.open(t);
+  addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); joy = null; g.joy = null; });
+  c.addEventListener('contextmenu', e => e.preventDefault());
+  c.addEventListener('pointerdown', e => {
+    if (g.mode !== 'play') return; document.activeElement?.blur?.(); try { c.setPointerCapture(e.pointerId); } catch { /**/ } pts.set(e.pointerId, [e.clientX, e.clientY]); const t = e.pointerType !== 'mouse';
+    if (pts.size === 2 && !joy) { drag = null; if (g.build) { g.build.a = null; } const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
+    if (g.build && (e.button === 0) && !(t && e.clientX < innerWidth * 0.3 && e.clientY > innerHeight * 0.45)) { const p = g.pick(...ndc(e)); if (p) { g.buildDown(p); drag = { id: e.pointerId, build: true }; } return; }
+    if (t && !joy && e.clientX < innerWidth * 0.5 && e.clientY > innerHeight * 0.3) { joy = { id: e.pointerId, x: e.clientX, y: e.clientY }; const j = $('joy'); j.hidden = false; j.style.left = e.clientX + 'px'; j.style.top = e.clientY + 'px'; j.firstChild.style.transform = ''; return; }
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  });
+  c.addEventListener('pointermove', e => {
+    if (g.mode !== 'play') return; if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (joy?.id === e.pointerId) { let x = e.clientX - joy.x, y = e.clientY - joy.y; const l = Math.hypot(x, y), m = Math.min(1, l / 52); if (l) { x = x / l * m; y = y / l * m; } g.joy = { x, z: y }; $('joy').firstChild.style.transform = `translate(${x * 46}px,${y * 46}px)`; return; }
+    if (pinch && pts.size >= 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; g.cam.dist = clamp(g.cam.dist * pinch.d / Math.max(d, 1), 18, 75); g.cam.yaw -= (x - pinch.x) * 0.006; g.cam.pitch = clamp(g.cam.pitch + (y - pinch.y) * 0.004, 0.2, 1.25); pinch = { d, x, y }; return; }
+    if (g.build && (!drag || drag.build)) { g.buildHover(g.pick(...ndc(e))); return; }
+    if (drag?.id === e.pointerId) { g.cam.yaw -= (e.clientX - drag.x) * 0.0055; g.cam.pitch = clamp(g.cam.pitch + (e.clientY - drag.y) * 0.004, 0.2, 1.25); drag.x = e.clientX; drag.y = e.clientY; }
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (joy?.id === e.pointerId) { joy = null; g.joy = null; $('joy').hidden = true; } if (drag?.id === e.pointerId) { if (drag.build) { if (e.type === 'pointerup') g.buildUp(); else if (g.build) g.build.a = null; } drag = null; } };
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+  c.addEventListener('wheel', e => { e.preventDefault(); g.cam.dist = clamp(g.cam.dist * Math.exp(clamp(e.deltaY, -120, 120) * 0.0011), 18, 75); }, { passive: false });
+}
+function readInput() { const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0; const lock = !$('dlg').hidden; g.input.x = lock ? 0 : k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'); g.input.z = lock ? 0 : k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp'); if (g.joy) Object.assign(g.input, g.joy); g.cam.yaw += (k('Comma') - k('Period')) * 0.03; }
+
+// ---- Schleife mit automatischer Anpassung an schwache Geräte
+let lastT = 0, slowF = 0, frames = 0, spent = 0;
+function loop(t) {
+  requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; const dt = Math.min(raw || 0.016, 0.1); readInput(); g.step(dt); g.draw(dt); ui.tickUI(dt); render();
+  if (document.hidden || g.mode !== 'play' || raw > 0.5) return; frames++; spent += raw; if (spent > 3) { const fps = frames / spent; frames = spent = 0; if (fps < 40 && g.s.quality < 0) { if (++slowF >= 2) { slowF = 0; if (quality.ratio > 0.75) { quality.ratio -= 0.2; resize(); } else if (quality.level > 0) setQuality(quality.level - 1); } } else slowF = 0; }
+}
+boot();
