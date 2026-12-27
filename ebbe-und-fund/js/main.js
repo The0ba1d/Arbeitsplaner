@@ -24,10 +24,11 @@ const api = {
 async function boot() {
   const tick = () => new Promise(r => setTimeout(r, 0));
   await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 800))]);
-  try { initRenderer($('c')); } catch { $('play').textContent = 'Dieses Gerät unterstützt kein WebGL 2'; return; }
-  const saved = valid(read()); await tick();
+  const saved = valid(read()), small = Math.min(screen.width, screen.height) < 700, start = saved?.quality >= 0 ? Math.min(saved.quality, 3) : small ? 1 : 2;
+  try { initRenderer($('c'), start); } catch { $('play').textContent = 'Dieses Gerät unterstützt kein WebGL 2'; return; }
+  await tick();
   const terr = buildTerrain(); await tick(); buildWater(); buildDecor(); await tick();
-  fixed = new Set(scene.children); g = new Game(saved || freshState()); const small = Math.min(screen.width, screen.height) < 700; setQuality(g.s.quality >= 0 ? g.s.quality : small ? 1 : 2); await tick();
+  fixed = new Set(scene.children); g = new Game(saved || freshState()); setQuality(start); await tick();
   ui.initUI(g, terr, api); ui.buildThumbs(); audio.setOn(g.s.sound);
   Object.assign(hooks, { toast: ui.toast, float: ui.float, region: ui.regionTitle, refresh: ui.refresh, quest: q => { ui.toast('Geschafft!', q.reward ? '+' + fmt(q.reward) + ' Taler' : q.t); const e = $('quest'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }, find: f => ui.toast(f.name, f.text, 'gold'), note: (slot, k, i) => { if (slot !== g.slot && g.net) ui.toast((k === 'tool' ? TOOLS : VEHICLES)[i].name, (slot ? g.peers.get(slot)?.name : g.guest ? g.peers.get(0)?.name : '') + ' hat eingekauft.'); }, cine: on => { $('lb').classList.toggle('on', on); $('hud').classList.toggle('off', on); } });
   input(); requestAnimationFrame(loop); await new Promise(r => setTimeout(r, 60));

@@ -37,7 +37,9 @@ Im Spiel „Zusammen spielen“ wählen, Welt öffnen und Freunde über Steam od
 | `js/net.js` | Koop: Gastgeber, Gäste, Übertragung über Steam oder lokal |
 | `desktop/` | Desktop-Hülle (Electron) und Verbindung zum Steam-Client |
 | `js/models.js` | Alle 3D-Modelle als Code |
-| `js/gfx.js` | Licht, Wasser, Gelände, Himmel, Nachbearbeitung |
+| `js/gfx.js` | Auflösung und Grafikstufen, Licht, Schatten, Tageslauf, Vorschaubilder |
+| `js/knete.js` | Material mit gemalten Oberflächenarten, Schattenfilter, gemeinsame Shader-Werte |
+| `js/bild.js` | Nachbearbeitung: Verdeckung, Lichtstrahlen, Tiefenunschärfe, Bloom, Farbstimmung |
 | `js/ui.js`, `js/main.js`, `js/audio.js` | Oberfläche, Eingabe und Speichern, Klang |
 
 Der Spielstand liegt in `localStorage` (`ebbe-und-fund-v1`). Neue Bauteile in `BUILD` immer hinten anhängen, weil Spielstände den Index speichern.
