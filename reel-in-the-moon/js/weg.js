@@ -30,7 +30,7 @@ export function baueWege(hindernisse) {
     }
     const l = []; for (let i = nach; i >= 0; i = her[i]) l.push(i); return l.reverse();
   };
-  const ort = REGIONS.map((R, i) => i ? feld(R.x, R.z) : feld(6, -14));
+  const ort = REGIONS.map((R, i) => { if (!R.wz) return i ? feld(R.x, R.z) : feld(6, -14); const [x, z, r] = R.wz, l = Math.hypot(R.x - x, R.z - z), k = l > 1 ? (r + 5) / l : 0; return feld(x + (R.x - x) * k, z + (R.z - z) * k); }); // in den äußeren Gebieten führt der Weg vor das Wahrzeichen
   // Reihenfolge der ersten sieben nicht ändern: spätere Wege laufen gern auf früheren mit. Dritter Wert: Hauptweg ins Gebiet
   for (const [a, b, haupt] of [[0, 1, 1], [1, 2, 2], [1, 3, 3], [1, 4, 4], [4, 5, 5], [3, 4], [2, 5], [5, 6, 6], [6, 7, 7], [7, 8, 8], [8, 9, 9], [9, 10, 10], [10, 11, 11], [5, 8], [4, 9], [9, 11]]) {
     const l = suche(ort[a], ort[b]); for (const i of l) kosten[i] = Math.min(kosten[i], 0.9); // wo schon ein Weg ist, läuft der nächste mit
