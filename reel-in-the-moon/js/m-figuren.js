@@ -3,6 +3,7 @@ import { C, K } from './geo.js';
 import { TAU, clamp, lerp, noise } from './util.js';
 import { F, Fig, dreh, ell, flick, form, kapsel, kis, kugel, merk, mix, reif, rolle, sculpt, seil, smax, smin, st, stab, strahl, surf, verlauf } from './m-form.js';
 export { otter, oleFigur } from './m-ole.js';
+export { armGeo } from './m-ole-arm.js';
 
 const N = () => new Fig(), beide = f => [1, -1].forEach(f), H = Math.PI / 2;
 const holz = (a, b, l = 1, ax = 'x') => (x, y, z) => mix(F(a), F(b), clamp(0.5 + 0.35 * noise((ax === 'x' ? y : x) * 14 + 5, z * 5 + (ax === 'x' ? x : y) * l) + 0.3 * noise(x * 3, z * 3 + y * 3), 0, 1));

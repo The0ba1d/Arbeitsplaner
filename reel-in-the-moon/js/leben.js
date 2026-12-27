@@ -13,8 +13,20 @@ const neu = () => ({ ph: 0, w: 0, v: 0, acc: 0, turn: 0, yaw: null, sit: 0, wag:
 const winkel = d => { d %= TAU; return d > Math.PI ? d - TAU : d < -Math.PI ? d + TAU : d; };
 const PAUSEN = [['umschauen', 2.6], ['kippen', 2.2], ['schnuppern', 1.8], ['strecken', 2.8], ['winken', 2.4], ['wippen', 1.6], ['umschauen', 3], ['kamera', 2.6]];
 
+// Eigenheiten je Figur: lid Augen weiter offen (negativ) oder schläfriger, roll Watscheln, nick Kopfnicken im Schritt, schnabel Unterschnabel klappt, klappe Ohrklappen bleiben außen,
+// ht/hr/hs Haltung der fünf Schwanzknochen im Stehen, Laufen, Sitzen, wedel Ausschlag
+const OLE = { lid: 0, roll: 0, nick: 0, wedel: 1, ht: [-0.42, -0.02, 0.2, 0.32, 0.36], hr: [0.12, 0.06, 0.08, 0.12, 0.15], hs: [0.95, 0.25, 0.1, -0.35, -0.5] };
+const ART = {
+  ole: OLE,
+  fine: { ...OLE, lid: 0.04, wedel: 1.15, ht: [-0.12, 0.14, 0.24, 0.26, 0.2], hr: [0.2, 0.05, 0.0, -0.05, -0.05], hs: [1.05, 0.2, 0.05, -0.2, -0.35] },
+  pelle: { ...OLE, lid: -0.14, roll: 0.1, nick: 0.055, wedel: 0.8, schnabel: true, klappe: true, ht: [-0.16, 0.05, 0, 0, 0], hr: [0.02, 0.08, 0, 0, 0], hs: [0.7, 0.2, 0, 0, 0] },
+  mika: { ...OLE, lid: 0.03, wedel: 0.85, ht: [0.02, 0.5, 0.62, 0.3, -0.75], hr: [0.3, 0.3, 0.25, 0.1, -0.35], hs: [1.05, 0.3, 0.1, -0.35, -0.7] },
+  rosa: { ...OLE, ht: [-0.3, 0.05, 0.26, 0.36, 0.34], hs: [1.0, 0.2, 0.05, -0.3, -0.45] },
+  knut: { ...OLE, lid: 0.1, roll: 0.07, wedel: 0.6, ht: [-0.38, 0.02, 0.14, 0.2, 0.15], hr: [0.05, 0.05, 0.08, 0.1, 0.1], hs: [1.05, 0.25, 0.1, -0.1, -0.2] },
+};
+
 export function animOle(A, dt, T, { fill, titel }) {
-  const n = A.an ||= neu(), o = A.o, id = A.vehicle, v = A.moving, sitzt = id && id !== 'wagen', R = b => b.rotation;
+  const B = ART[A.figur] || OLE, n = A.an ||= neu(), o = A.o, id = A.vehicle, v = A.moving, sitzt = id && id !== 'wagen', R = b => b.rotation;
   dt = Math.min(dt, 0.1) || 1e-4;
   // Bewegung messen und weich nachführen
   if (n.yaw === null) n.yaw = A.yaw; const dreh = clamp(winkel(A.yaw - n.yaw) / dt, -9, 9); n.yaw = A.yaw; n.turn = damp(n.turn, dreh, 10, dt); n.acc = damp(n.acc, clamp((v - n.v) / dt, -40, 40), 9, dt); n.v = v;
@@ -36,7 +48,7 @@ export function animOle(A, dt, T, { fill, titel }) {
   // Rumpf: Gewicht im Schritt, Dehnen und Stauchen
   const lehn = 0.2 * w + clamp(n.acc * 0.012, -0.28, 0.28) * st + 0.12 * wg, y = n.y, Y = hoch + wipp * 0.12, stauch = 1 + (S2 - 0.55) * 0.13 * w + atem * 0.012 * ruh + streck * 0.07 + clamp((Y - zieh(y, Y, 420, 20, dt)) * 0.7, -0.06, 0.06) - 0.03 * wk;
   o.bd.position.y = Y; o.bd.scale.set(1 / Math.sqrt(stauch), stauch, 1 / Math.sqrt(stauch));
-  R(o.hip).set(lehn * 0.6 + 0.1 * wk * ruh, S * 0.2 * w, -Cc * 0.055 * w - n.turn * 0.022 * w + Math.sin(T * 0.9) * 0.018 * ruh * st);
+  R(o.hip).set(lehn * 0.6 + 0.1 * wk * ruh, S * 0.2 * w, -Cc * (0.055 + B.roll) * w - n.turn * 0.022 * w + Math.sin(T * 0.9) * 0.018 * ruh * st);
   R(o.brust).set(lehn * 0.4 + 0.16 * wk * ruh - 0.1 * streck + s * (0.04 + clamp(n.acc * -0.01, -0.12, 0.12)), -S * 0.36 * w + n.turn * 0.02, S * 0.03 * w - n.turn * 0.02 * s);
   // Beine
   const [sitz, knie] = id === 'gleiter' ? [-1.12, 1.0] : id === 'krabbler' ? [-1.2, 0.8] : [-1.42, 0.35], bein = (h, k, f, sd) => { const a = Math.sin(p + f), b = Math.cos(p + f); R(h).set(lerp(-a * 0.98 * w - 0.05 * w, sitz, s), 0, sd * (0.05 + 0.1 * s)); R(k).x = lerp(Math.max(0, b) * 1.15 * w + 0.12 * w, knie, s); h.position.y = h.userData.p.y + (hoch * 0.9 + Math.max(0, b) * 0.05 * w) * st + wipp * 0.05; h.position.z = 0.1 * s; };
@@ -51,19 +63,20 @@ export function animOle(A, dt, T, { fill, titel }) {
   if (A.toolM) { A.toolM.visible = !sitzt; const t = -1.0 - 0.3 * w + wk * (0.28 + hack * 0.3); R(A.toolM).set(clamp(t - R(o.ar).x - R(o.er).x - lehn, -2.4, 1.2), 0, 0.28); }
   // Kopf mit Nachlauf
   const hy = zieh(n.kopfY, clamp(ky, -1.15, 1.15), 90, 15, dt), hx = zieh(n.kopfX, kx - lehn * 0.85 + 0.12 * wk * ruh + 0.05 * s - S2 * 0.07 * w, 130, 17, dt), hz = zieh(n.kopfZ, kz, 70, 11, dt);
-  R(o.head).set(hx, hy + S * 0.14 * w, hz + Cc * 0.03 * w); o.head.position.y = o.head.userData.p.y + streck * 0.03;
+  R(o.head).set(hx, hy + S * 0.14 * w, hz + Cc * 0.03 * w); o.head.position.y = o.head.userData.p.y + streck * 0.03; if (B.nick) o.head.position.z = o.head.userData.p.z + Math.sin(p * 2) * B.nick * w; // Vogel: Kopf ruckt vor und zurück
   const ruck = clamp(y.x - Y, -0.09, 0.09); // Nachschwingen aus dem Auf und Ab
   R(o.hat).set(zieh(n.hutX, clamp(-n.acc * 0.007 - w * 0.05, -0.2, 0.16), 110, 9, dt) - ruck * 0.5, 0, zieh(n.hutZ, clamp(n.turn * 0.03, -0.16, 0.16) - hz * 0.25, 90, 8, dt)); o.hat.position.y = o.hat.userData.p.y + Math.max(-0.012, ruck * 0.55);
   R(o.krempe).x = -ruck * 3.2 - w * 0.12 + Math.sin(T * 13) * 0.03 * w;
   R(o.earL).set(0, -w * 0.35, ruck * 5 + ohr * 0.7 - w * 0.25); R(o.earR).set(0, w * 0.35, -ruck * 5 - ohr * 0.7 + w * 0.25);
+  if (B.klappe) { const k = clamp(ruck * 3 + w * (0.22 + S2 * 0.2) + ohr * 0.5, 0, 0.7); R(o.earL).set(-w * 0.25, 0, k); R(o.earR).set(-w * 0.25, 0, -k); }
   // Gesicht
-  n.blinzel += dt; if (n.blinzel > n.pause) { n.blinzel = 0; n.pause = 1.6 + Math.random() * 3.6; } n.pause ??= 2; const bl = Math.max(zu, n.blinzel < 0.17 ? Math.sin(n.blinzel / 0.17 * Math.PI) ** 0.6 : 0), auf = -1.0 - braue * 0.1 - w * 0.05 + n.gy * 0.35;
+  n.blinzel += dt; if (n.blinzel > n.pause) { n.blinzel = 0; n.pause = 1.6 + Math.random() * 3.6; } n.pause ??= 2; const bl = Math.max(zu, n.blinzel < 0.17 ? Math.sin(n.blinzel / 0.17 * Math.PI) ** 0.6 : 0), auf = -1.0 + B.lid - braue * 0.1 - w * 0.05 + n.gy * 0.35;
   R(o.liL).x = R(o.liR).x = lerp(auf, 0.42, bl); R(o.luL).x = R(o.luR).x = lerp(0.86 - n.froh * 0.26, 0.4, bl);
   R(o.irL).set(n.gy, n.gx, 0); R(o.irR).set(n.gy, n.gx, 0);
   for (const [b, sd] of [[o.brL, 1], [o.brR, -1]]) { b.position.y = b.userData.p.y + 0.008 + braue * 0.035 * (ev === 'kippen' && sd === es ? 1.5 : 1) + n.froh * 0.012 - bl * 0.012 - ruck * 0.1; R(b).z = sd * (0.02 + braue * 0.1 + w * 0.06); }
-  o.mund.scale.set(1.04 + n.froh * 0.1, 0.95 + n.froh * 0.3 + (ev === 'strecken' ? E * 0.9 : 0), 1);
+  if (B.schnabel) R(o.mund).x = 0.05 + n.froh * 0.16 + (ev === 'strecken' ? E * 0.3 : 0); else o.mund.scale.set(1.04 + n.froh * 0.1, 0.95 + n.froh * 0.3 + (ev === 'strecken' ? E * 0.9 : 0), 1);
   // Schwanz: Welle läuft nach hinten, Kurven ziehen nach
-  const wedel = 0.16 + n.froh * 0.2 + w * 0.12, tp = T * (2.2 + n.froh * 4) + p * 0.35 * w, ht = [-0.42, -0.02, 0.2, 0.32, 0.36], hr = [0.12, 0.06, 0.08, 0.12, 0.15], hs = [0.95, 0.25, 0.1, -0.35, -0.5];
+  const wedel = (0.16 + n.froh * 0.2 + w * 0.12) * B.wedel, tp = T * (2.2 + n.froh * 4) + p * 0.35 * w, { ht, hr, hs } = B;
   for (let i = 0; i < 5; i++) { const b = o['t' + i], q = zieh(n.dreh[i], clamp(-n.turn * 0.06, -0.35, 0.35), 90 - i * 14, 9 - i, dt); R(b).set(lerp(lerp(ht[i], hr[i], Math.min(1, w)), hs[i], s) - ruck * (1 + i * 0.8) + Math.sin(T * 1.4 - i * 0.6) * 0.03, q + Math.sin(tp - i * 0.75) * wedel * (0.5 + i * 0.18) + (i ? 0 : s * 0.5), 0); }
   // Schal, Rucksack, Becher
   const wehen = zieh(n.schal, clamp(0.14 + v * 0.13 + n.acc * 0.006, 0, 1.45), 40, 7, dt), fl = 0.05 + Math.min(1, v * 0.12) * 0.3;
