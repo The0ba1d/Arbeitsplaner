@@ -32,7 +32,8 @@ Im Spiel „Zusammen spielen“ wählen, Welt öffnen und Freunde über Steam od
 | Datei | Inhalt |
 | --- | --- |
 | `js/data.js` | Gebiete, Waren, Preise, Ziele. Balancing passiert hier |
-| `js/world.js` | Höhenfeld, Fundstellen, feste Orte |
+| `js/world.js` | Die eine zusammenhängende Landmasse: Höhenfeld, Küste, weiche Gebietsgrenzen, Fundstellen, feste Orte |
+| `js/weg.js` | Wegenetz vom Markt durch alle Gebiete (nur Zierde, bebaubar) |
 | `js/game.js` | Spielzustand, Sammeln, Förderband-Simulation, Bauen, Figur, Kamera |
 | `js/net.js` | Koop: Gastgeber, Gäste, Übertragung über Steam oder lokal |
 | `desktop/` | Desktop-Hülle (Electron) und Verbindung zum Steam-Client |
@@ -63,3 +64,7 @@ Ohne eigene Wahl beginnt das Spiel mit „Schön“ (kleine Bildschirme: „Mitt
 Der Spielstand liegt in `localStorage` (`ebbe-und-fund-v1`). Neue Bauteile in `BUILD` immer hinten anhängen, weil Spielstände den Index speichern.
 
 `three.js` (MIT) sowie Fredoka und Nunito (OFL) liegen mit Lizenz in `vendor/` und `fonts/`.
+
+## Eine Welt
+
+Alle Gebiete liegen auf einem Höhenfeld ohne Ladepausen. `edge()` legt eine gemeinsame Küste darum, `mix()` lässt die Gebiete mit geschlängelten Grenzen ineinander übergehen. `altHoehe()` ist die Karte von früher. Aus ihr werden nur noch die festen Plätze von Hindernissen und Fundstellen gelost, damit sie sich nicht verschieben. Bauteile aus alten Spielständen, die nicht mehr passen, erstattet das Spiel beim Laden. Wer Höhen oder Grenzen ändert, erhöht `PROTO` in `js/net.js`, sonst rechnen Koop-Spieler mit verschiedenen Welten.

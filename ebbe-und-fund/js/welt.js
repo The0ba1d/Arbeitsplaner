@@ -1,7 +1,8 @@
 // Himmel, Mond, Wolken, Gelände und Wasser.
 import * as THREE from 'three';
 import { REGIONS } from './data.js';
-import { B, NX, NZ, H, CELL, weights, edge } from './world.js';
+import { B, NX, NZ, H, CELL, mix, edge } from './world.js';
+import { spur } from './weg.js';
 import { clamp, lerp, smooth, fbm, noise, rng, TAU } from './util.js';
 import { U, scene, camera, quality, NOISE } from './gfx.js';
 import { bake, GROUND, CLOUDS } from './welt-tex.js';
@@ -155,6 +156,8 @@ terrainMat.onBeforeCompile = s => {
     vec4 c1,r1;smp(i1,q,dx,dy,kk,cm,c1,r1);float ed=a1-a2;float gl=i1==5?1.:0.,sn=i1==0||i1==2||i1==5?1.:0.;
     if(ed<.5){vec4 c2,r2;smp(i2,q,dx,dy,kk,cm,c2,r2);float t=clamp(.5+ed*1.3+((c1.a-c2.a)*1.1)*(1.-ed*2.),0.,1.);t=smoothstep(.12,.88,t);c1=mix(c2,c1,t);r1=mix(r2,r1,t);gl=mix(i2==5?1.:0.,gl,t);}
     if(vB.z>.02){vec4 c2,r2;smp(6,P,dx,dy,kk,cm*.45,c2,r2);float g=smoothstep(.36,.62,vB.z+(c2.a-.5)*.7+(z2.r-.5)*.55+(z2.g-.5)*.2);c1=mix(c1,c2,g);r1=mix(r1,r2,g);sn*=1.-g;}
+    if(vB.w>.05){float e=vB.w+(z2.r-.5)*.42+(z2.g-.5)*.16,p=smoothstep(.44,.70,e),ra=smoothstep(.20,.42,e)*(1.-p);vec3 f=textureLod(tSoil,vec3(P*INV[0],0.),4.).rgb; // Weg: festgetreten und hell, am Rand aufgeworfen
+      c1.rgb=mix(c1.rgb,mix(c1.rgb,f,.8)*1.13,p)*(1.-.14*ra);r1.rg=mix(r1.rg,vec2(.5),p*.72);r1.b=mix(r1.b,.92,p*.6);gl*=1.-p*.8;}
     float rk=smoothstep(.18,.34,1.-vNw.y+(z2.r-.5)*.1);if(rk>.01){vec4 c2,r2;smp(7,q,dx,dy,kk,0.,c2,r2);rk=smoothstep(.25,.75,rk+(c2.a-c1.a)*.5);c1=mix(c1,c2,rk);r1=mix(r1,r2,rk);sn*=1.-rk;gl*=1.-rk;}
     vec3 col=c1.rgb*c1.rgb*vColor.rgb;
     col*=mix(vec3(.90,.91,1.0),vec3(1.09,1.05,.96),smoothstep(.3,.7,z1.r))*(.93+.14*z2.r);
@@ -216,19 +219,20 @@ export function buildTerrain() {
     const k = j * NX + i, x = B.x0 + i * 2, z = B.z0 + j * 2;
     const nx = h(i - 1, j) - h(i + 1, j), nz = h(i, j - 1) - h(i, j + 1), l = Math.hypot(nx, 4, nz), ny = 4 / l;
     nor[k * 3] = nx / l; nor[k * 3 + 1] = ny; nor[k * 3 + 2] = nz / l;
-    const w = weights(x + noise(x * 0.06, z * 0.06) * 9, z + noise(z * 0.06, x * 0.06) * 9), m = smooth(-0.25, 0.35, fbm(x * 0.045 + 20, z * 0.045));
+    const w = mix(x, z), w0 = w[0], pf = spur[k], m = smooth(-0.25, 0.35, fbm(x * 0.045 + 20, z * 0.045));
+    { let s = 0; for (let r = 0; r < w.length; r++) s += w[r] = Math.pow(w[r], 0.6); for (let r = 0; r < w.length; r++) w[r] /= s; } // Farben laufen weit ineinander
     // Verdeckung in Mulden, kühle Senken, warme Kuppen
     const rel = clamp((H[k] - b1[k]) * 1.1 + (H[k] - b2[k]) * 0.42, -1, 1), ao = 1 + (rel < 0 ? rel * 0.34 : rel * 0.07), lo = Math.max(0, -rel), hi = Math.max(0, rel), far = smooth(2, 34, edge(x, z)) * 0.85;
     c.setRGB(0, 0, 0); let tr = 0, tg = 0, tb = 0;
     for (let r = 0; r < w.length; r++) { c2.copy(C1[r]).lerp(C2[r], m); c.r += c2.r * w[r]; c.g += c2.g * w[r]; c.b += c2.b * w[r]; tr += lerp(1, CR[r][0], m * 0.62) * w[r]; tg += lerp(1, CR[r][1], m * 0.62) * w[r]; tb += lerp(1, CR[r][2], m * 0.62) * w[r]; }
     tr *= ao * (1 - 0.10 * lo + 0.05 * hi); tg *= ao * (1 - 0.05 * lo + 0.02 * hi); tb *= ao * (1 + 0.10 * lo - 0.06 * hi);
     let g = 0;
-    if (w[0] > 0.4) { const y = H[k], d = Math.hypot(x - 6, z - 2); g = smooth(0.1, 0.42, fbm(x * 0.05 + 3, z * 0.05 + 8) + (d > 34 ? 0.25 : -0.1) + smooth(4, 6, y)) * smooth(1.3, 2.3, y); c.lerp(c2.copy(grass).lerp(grass2, m), g * 0.9 * smooth(0.4, 0.8, w[0])); }
-    g *= smooth(0.4, 0.8, w[0]); tr = lerp(tr, ao * lerp(1.06, 0.92, m), g); tg = lerp(tg, ao * lerp(1.04, 0.97, m), g); tb = lerp(tb, ao, g);
+    if (w0 > 0.4) { const y = H[k], d = Math.hypot(x - 6, z - 2); g = smooth(0.1, 0.42, fbm(x * 0.05 + 3, z * 0.05 + 8) + (d > 34 ? 0.25 : -0.1) + smooth(4, 6, y)) * smooth(1.3, 2.3, y); c.lerp(c2.copy(grass).lerp(grass2, m), g * 0.9 * smooth(0.4, 0.8, w0)); }
+    g *= smooth(0.4, 0.8, w0); tr = lerp(tr, ao * lerp(1.06, 0.92, m), g); tg = lerp(tg, ao * lerp(1.04, 0.97, m), g); tb = lerp(tb, ao, g);
     tr = lerp(tr, floor.r / c.r, far); tg = lerp(tg, floor.g / c.g, far); tb = lerp(tb, floor.b / c.b, far);
-    c.lerp(rock, smooth(0.9, 0.68, ny) * 0.55); c.lerp(floor, far); const q = lerp(1, ao, 0.7);
+    c.lerp(rock, smooth(0.9, 0.68, ny) * 0.55); c.lerp(floor, far); if (pf > 0.4) c.lerp(c2.set('#fff0d2'), 0.45); const q = lerp(1, ao, 0.7);
     col[k * 3] = c.r * q; col[k * 3 + 1] = c.g * q; col[k * 3 + 2] = c.b * q; tint[k * 3] = tr; tint[k * 3 + 1] = tg; tint[k * 3 + 2] = tb;
-    wa.set([w[0], w[1], w[2], w[3]], k * 4); wb.set([w[4], w[5], g, w[1] + w[4]], k * 4);
+    wa.set([w[0], w[1], w[2], w[3]], k * 4); wb.set([w[4], w[5], g, pf], k * 4);
   }
   const CX = 10, CZ = 10, sx = (NX - 1) / CX, sz = (NZ - 1) / CZ, I = [];
   for (let j = 0; j < sz; j++) for (let i = 0; i < sx; i++) { const k = j * (sx + 1) + i, n = k + sx + 1; I.push(k, n, k + 1, k + 1, n, n + 1); }

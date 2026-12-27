@@ -1,7 +1,8 @@
 // Bewuchs, Steine, Pfützen und Fundstellen in der Landschaft.
 import * as THREE from 'three';
 import { REGIONS } from './data.js';
-import { B, CELL, height, regionAt, randomSpot, SPOTS, FIND_POS, PLACES } from './world.js';
+import { B, CELL, height, altHoehe, regionAt, randomSpot, SPOTS, FIND_POS, PLACES } from './world.js';
+import { baueWege, wege, wegNah } from './weg.js';
 import { clamp, lerp, smooth, fbm, noise, rng, TAU } from './util.js';
 import * as M from './models.js';
 import { U, scene, camera, clay, quality, sun, NOISE } from './gfx.js';
@@ -34,7 +35,7 @@ class Sorte {
   }
   fertig() {
     const D = M.decoGeo, mat = clay(this.wind, {}, true), netz = (g, schatten) => { const m = new THREE.InstancedMesh(g, mat, this.n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 3), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.visible = false; m.frustumCulled = false; m.matrixAutoUpdate = false; m.castShadow = schatten; m.receiveShadow = true; bestand.add(m); return m; };
-    const [nah, fern] = formen[this.name] ??= [D[this.name](1), D[this.name](0)]; nah.computeBoundingSphere(); this.gross = nah.boundingSphere.radius + nah.boundingSphere.center.length(); nah.computeBoundingBox(); this.hoch = nah.boundingBox.max.y;
+    const [nah, fern] = formen[this.name] ??= this.name === 'laterne' ? [M.lampGeo(), M.lampGeo()] : [D[this.name](1), D[this.name](0)]; nah.computeBoundingSphere(); this.gross = nah.boundingSphere.radius + nah.boundingSphere.center.length(); nah.computeBoundingBox(); this.hoch = nah.boundingBox.max.y;
     this.nah = netz(nah, false); this.fern = netz(fern, false); if (this.schatten) { // eigener Schatten-Puffer: im Hauptbild leer, nur im Schattenbild gefüllt
       const m = this.dunkel = netz(fern, true); m.receiveShadow = false; m.zahl = 0; m.onBeforeShadow = () => { m.count = m.zahl; }; m.onAfterShadow = () => { m.count = 0; };
     }
@@ -45,7 +46,7 @@ class Sorte {
     for (const f of this.felder.values()) {
       const d = Math.hypot(f.x - cx, f.y - cy, f.z - cz) - FELD * 0.5; if (d > (lose ? weit : U.fogR.value.y + 20)) continue;
       if (f.y1 + this.hoch * f.s < U.level.value - 7) continue; // tief unter Wasser
-      let n = f.n; if (lose) { n = Math.round(n * S.dichte * smooth(weit, weit * 0.55, d)); if (!n) continue; }
+      let n = f.n; if (lose && !this.immer) { n = Math.round(n * S.dichte * smooth(weit, weit * 0.55, d)); if (!n) continue; }
       if (this.dunkel && Math.hypot(f.x - licht.x, f.z - licht.z) < licht.r + f.r) { this.dunkel.instanceMatrix.array.set(n === f.n ? f.M : f.M.subarray(0, n * 16), c * 16); c += n; }
       _kugel.center.set(f.x, f.y, f.z); _kugel.radius = f.r + 4; if (!_sicht.intersectsSphere(_kugel)) continue;
       const fein = d < S.fein * this.fein, m = fein ? this.nah : this.fern, o = fein ? a : b;
@@ -133,10 +134,10 @@ export function buildDecor() {
     for (let t = 0; list.length < n && t < n * 12; t++) {
       let p;
       if (o.clump && list.length % o.clump) p = [cx + (r() - 0.5) * (o.spread || 9), cz + (r() - 0.5) * (o.spread || 9)];
-      else { p = randomSpot(region, r, REGIONS[region].level + (o.min ?? 0.4), o.pad || 1.04); if (!p) continue; cx = p[0]; cz = p[1]; }
+      else { p = randomSpot(region, r, REGIONS[region].level + (o.min ?? 0.4), o.pad || 1.04, true); if (!p) continue; cx = p[0]; cz = p[1]; }
       if (!free(p[0], p[1], o.solid || 0.6)) continue;
       const s = lerp(o.s?.[0] ?? 0.8, o.s?.[1] ?? 1.3, r()), y = height(p[0], p[1]);
-      if (o.minH && y < o.minH) continue;
+      if (o.minH && altHoehe(p[0], p[1]) < o.minH) continue;
       list.push([p[0], y - (o.sink || 0.05) * s, p[1], s, r() * TAU, (r() - 0.5) * (o.tilt || 0.12)]);
       let ob = null; if (o.solid) obstacles.push(ob = { x: p[0], z: p[1], r: o.solid * s });
       list[list.length - 1].ob = ob;
@@ -156,7 +157,7 @@ export function buildDecor() {
   place('wreck', 4, 9, { s: [0.95, 1.5], solid: 4.2, tilt: 0.3, sink: 0.6, pad: 0.85, rund: 9, fein: 1.6 }); place('anchor', 4, 18, { s: [0.8, 1.7], tilt: 0.9, sink: 0.4, rund: 2.8 }); place('container', 4, 22, { clump: 2, s: [0.9, 1.15], solid: 2.6, tilt: 0.35, sink: 0.4, rund: 5, farben: ['#e88a5c', '#e88a5c', '#4fa39c', '#d9b04e', '#5b86b8'] }); place('barrel', 4, 90, { clump: 5, spread: 5, tilt: 0.5, rund: 2 }); place('rock', 4, 60, { s: [0.7, 2.2], rund: 3.2, neig: 0.8, farben: ['#aeb2bc'] }); place('fern', 4, 60, { clump: 4, s: [0.6, 1.1], sway: 0.05, rund: 2, farben: ['#c9b87a'] });
   place('shroom', 5, 85, { clump: 3, spread: 13, s: [0.7, 2.6], solid: 0.4, rund: 2.2 }); place('spire', 5, 70, { clump: 3, spread: 16, s: [0.8, 2.6], solid: 1.0, rund: 2.8 }); place('glowgrass', 5, 300, { clump: 9, s: [0.8, 1.7], sway: 0.05, rund: 1.6 }); place('rock', 5, 30, { s: [0.6, 1.6], rund: 3, neig: 0.8, farben: ['#a795dc'] });
   { const x = 192, z = -352, S = sorte('whale', { fein: 1.6 }); S.dazu(x, height(x, z) - 0.2, z, _q.setFromAxisAngle(_up, 0.7), 1.25, 1.25, 1.25, 1, 1, 1); for (const [a, b, c] of [[0, 0, 8], [6, 9, 8], [12, 18, 8], [-6, -10, 6]]) stempel(x + a, z + b, c); }
-  bewuchs(sorte); for (const s of sorten) s.fertig(); bestand.neu = true; scene.add(bestand);
+  baueWege([...obstacles, ...KRAM.map(k => ({ x: k[0], z: k[1], r: k[2] }))]); laternen(sorte); bewuchs(sorte); for (const s of sorten) s.fertig(); bestand.neu = true; scene.add(bestand);
   priele(); strudel();
 }
 
@@ -169,7 +170,7 @@ function hang(x, z, q, k = 1) { const e = 0.8, nx = height(x - e, z) - height(x 
 const KRAM = [[-26, -20, 3.6], [-31, -14, 3], [46, 14, 3.3], [-14, -140, 3.9], [38, -120, 3.4], [-34, -165, 4.1], [34, -14, 1.6], [38, -9, 1.6], [40.5, -3.5, 1.6], [-6, 34, 1.6], [0, 37, 1.6], [44, -20, 2], [48, -21.5, 2], [52, -23, 2]];
 function bewuchs(sorte) {
   const r = rng(2024), eimer = new Map(), E = 8; for (const o of obstacles) for (let i = Math.floor((o.x - o.r) / E); i <= Math.floor((o.x + o.r) / E); i++) for (let j = Math.floor((o.z - o.r) / E); j <= Math.floor((o.z + o.r) / E); j++) { const k = i * 4096 + j; if (!eimer.has(k)) eimer.set(k, []); eimer.get(k).push(o); }
-  const frei = (x, z, pad) => !KRAM.some(o => (o[0] - x) ** 2 + (o[1] - z) ** 2 < o[2] ** 2) && !SPOTS.some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < (s.r + 0.4 + pad) ** 2) && !FIND_POS.some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < 4.8) && !eimer.get(Math.floor(x / E) * 4096 + Math.floor(z / E))?.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r * 0.8 + pad) ** 2);
+  const frei = (x, z, pad) => wegNah(x, z) < 0.5 - pad * 0.25 && !KRAM.some(o => (o[0] - x) ** 2 + (o[1] - z) ** 2 < o[2] ** 2) && !SPOTS.some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < (s.r + 0.4 + pad) ** 2) && !FIND_POS.some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < 4.8) && !eimer.get(Math.floor(x / E) * 4096 + Math.floor(z / E))?.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r * 0.8 + pad) ** 2);
   const linie = (x, z, f, w, s = 0) => smooth(w, w * 0.25, Math.abs(noise(x * f + s, z * f * 1.3 + s))), ruhe = (x, z, s = 0) => smooth(-0.25, 0.25, noise(x * 0.035 + 50 + s, z * 0.035 + s)); // 0 = Freifläche
   const tc = new THREE.Color();
   // dichte(x, z, y) von 0 bis 1 entscheidet je Punkt, gruppe streut mehrere Stücke um jeden Treffer
@@ -177,15 +178,24 @@ function bewuchs(sorte) {
     const S = sorte(name, { wind: o.wind || 0, sicht: o.sicht || 95, fein: o.fein ?? 0.75, schatten: !!o.schatten }), R = REGIONS[reg]; let gx = 0, gz = 0, rest = 0;
     for (let t = 0, k = 0; k < n && t < n * 14; t++) {
       let x, z; if (rest > 0) { rest--; const a = r() * TAU, d = Math.sqrt(r()) * (o.weite || 2); x = gx + Math.cos(a) * d; z = gz + Math.sin(a) * d; }
-      else { const a = r() * TAU, d = Math.sqrt(r()) * R.r * 1.06; x = R.x + Math.cos(a) * d; z = R.z + Math.sin(a) * d; const y = height(x, z); if (y < R.level + (o.min ?? 0.5) || r() > dichte(x, z, y)) continue; if (o.gruppe) { gx = x; gz = z; rest = o.gruppe * (0.5 + r()) | 0; } }
-      const y = height(x, z); if (y < R.level + (o.min ?? 0.5) || regionAt(x, z) !== reg) continue; const platz = Math.hypot(x - 10, z + 4) < 31; if (platz && !o.flach) continue; if (!frei(x, z, o.platz || 0)) continue;
+      else { const a = r() * TAU, d = Math.sqrt(r()) * R.r * 1.25; x = R.x + Math.cos(a) * d; z = R.z + Math.sin(a) * d; const y = height(x, z); if (y < R.level + (o.min ?? 0.5) || r() > dichte(x, z, y)) continue; if (o.gruppe) { gx = x; gz = z; rest = o.gruppe * (0.5 + r()) | 0; } }
+      const y = height(x, z); if (y < R.level + (o.min ?? 0.5) || regionAt(x + (r() + r() - 1) * 22, z + (r() + r() - 1) * 22) !== reg) continue; // an den Grenzen mischt sich der Bewuchs
+      const platz = Math.hypot(x - 10, z + 4) < 31; if (platz && !o.flach) continue; if (!frei(x, z, o.platz || 0)) continue;
       const s = lerp(o.s?.[0] ?? 0.8, o.s?.[1] ?? 1.25, r() ** 1.4), v = 0.9 + r() * 0.2, w = r() * 0.08 - 0.04; tc.set(o.farben ? o.farben[r() * o.farben.length | 0] : '#ffffff');
       hang(x, z, _q2, o.neig ?? 0.9); _q.setFromAxisAngle(_up, o.kamm ? wind(x, z) + (r() - 0.5) * o.kamm : r() * TAU).premultiply(_q2);
-      const d = S.dazu(x, y - (o.sink ?? 0.02) * s, z, _q, s, s * (0.9 + r() * 0.25), s, v * (1 + w) * tc.r, v * tc.g, v * (1 - w) * tc.b); d.r = 0.3 * s; merke(d); k++;
+      const d = S.dazu(x, y - (o.sink ?? 0.02) * s, z, _q, s, s * (0.9 + r() * 0.25), s, v * (1 + w) * tc.r, v * tc.g, v * (1 - w) * tc.b); d.r = 0.3 * s; merke(d); if (o.stempel) stempel(x, z, o.stempel * s); k++;
     }
   };
   const gruen = (x, z, y) => smooth(0.12, 0.45, fbm(x * 0.05 + 3, z * 0.05 + 8) + (Math.hypot(x - 6, z - 2) > 34 ? 0.25 : -0.1) + smooth(4, 6, y)) * smooth(1.3, 2.2, y); // dieselbe Formel wie die Grasfarbe im Gelände
   const spuel = (y, l, w) => smooth(w, 0, Math.abs(y - l)); // Spülsaum auf fester Höhe
+
+  // Land, das erst durch das Zusammenwachsen entstanden ist: große Pflanzen zuerst, das Kleine sammelt sich um sie
+  const neu = (name, reg, n, r0, o = {}) => saeen(name, reg, n, (x, z) => altHoehe(x, z) < REGIONS[reg].level - 1 ? 0.35 + 0.65 * ruhe(x, z, 5) : 0, { sicht: 240, schatten: true, platz: 0.8, fein: 0.9, stempel: r0, ...o });
+  neu('rock', 1, 40, 4, { s: [0.5, 1.6], gruppe: 2, weite: 3 }); neu('grass', 1, 60, 2.4, { s: [0.6, 1.2], gruppe: 6, wind: 0.05, farben: ['#f2e6c4'] });
+  neu('brain', 2, 26, 2.6, { s: [0.8, 2.2], gruppe: 2, weite: 3, farben: ['#ffffff', '#c9d4ff'] }); neu('tubes', 2, 26, 2.4, { s: [0.9, 2], gruppe: 2, weite: 3, farben: ['#ffffff', '#ffb6c4'] }); neu('fan', 2, 30, 2.2, { s: [0.9, 1.9], gruppe: 2, weite: 3, wind: 0.022, farben: ['#ffffff', '#ffe2b8', '#dcb8ff'] }); neu('rock', 2, 16, 3.2, { s: [0.8, 2], farben: ['#f6cfc6'] });
+  neu('kelp', 3, 70, 3.4, { s: [0.5, 0.95], gruppe: 4, weite: 6, wind: 0.022, sicht: 320, kamm: 1 }); neu('fern', 3, 70, 2.2, { s: [0.8, 1.7], gruppe: 4, weite: 3, wind: 0.05 }); neu('mossrock', 3, 14, 4, { s: [0.5, 1.1] });
+  neu('barrel', 4, 26, 2, { s: [0.8, 1.2], gruppe: 3, weite: 2.6 }); neu('rock', 4, 40, 3.2, { s: [0.8, 2.2], gruppe: 2, weite: 3, farben: ['#aeb2bc'] }); neu('fern', 4, 40, 2, { s: [0.6, 1.1], gruppe: 3, wind: 0.05, farben: ['#c9b87a'] });
+  neu('shroom', 5, 40, 2.2, { s: [0.8, 2.2], gruppe: 3, weite: 5 }); neu('spire', 5, 30, 2.8, { s: [0.7, 1.6], gruppe: 3, weite: 5 }); neu('glowgrass', 5, 90, 1.6, { s: [0.8, 1.6], gruppe: 7, wind: 0.05 });
 
   // Bucht: Dünen, Wiese, Spülsaum
   saeen('wiese', 0, 5200, (x, z, y) => gruen(x, z, y) * (0.3 + 0.7 * ruhe(x, z)), { wind: 0.05, s: [0.7, 1.7], kamm: 2, sicht: 130, fein: 0.6, flach: 1, gruppe: 7, weite: 2.6 });
@@ -224,6 +234,17 @@ function bewuchs(sorte) {
   saeen('nadeln', 5, 260, (x, z) => naehe(x, z) * 0.8, { gruppe: 2, weite: 1.6, s: [0.5, 1.5], sicht: 160, schatten: true, platz: 0.1 }); saeen('flechte', 5, 620, (x, z) => naehe(x, z) ** 1.3 + linie(x, z, 0.028, 0.07) * 0.35, { gruppe: 5, weite: 1.8, s: [0.8, 2], sicht: 110 });
   saeen('rollfarn', 5, 380, (x, z) => naehe(x, z) ** 1.3 + linie(x, z, 0.028, 0.05) * 0.15, { wind: 0.05, gruppe: 5, weite: 1.7, s: [0.8, 1.9], sicht: 120 }); saeen('pilzchen', 5, 460, (x, z) => naehe(x, z) ** 1.2, { gruppe: 5, weite: 1.5, s: [0.8, 1.9], sicht: 110 });
   saeen('moosblau', 5, 620, (x, z) => naehe(x, z) ** 1.3, { gruppe: 6, weite: 1.7, s: [0.7, 1.9], sicht: 95  }); saeen('sporen', 5, 170, (x, z) => 0.1 + naehe(x, z), { wind: 0.05, gruppe: 1, s: [0.8, 1.6], sicht: 150, neig: 0 });
+}
+
+// Laternen links und rechts am Weg, damit man auch nachts von Gebiet zu Gebiet findet
+function laternen(sorte) {
+  const S = sorte('laterne', { sicht: 260, fein: 1, schatten: true, immer: true }), da = []; let seite = 1;
+  for (const w of wege) { let l = 9; for (let k = 1; k < w.length; k++) {
+    const [x0, z0] = w[k - 1], [x1, z1] = w[k], d = Math.hypot(x1 - x0, z1 - z0); l += d; if (l < 20 || !d) continue;
+    const nx = -(z1 - z0) / d * seite, nz = (x1 - x0) / d * seite, x = x1 + nx * 2.7, z = z1 + nz * 2.7;
+    if (Math.hypot(x - 10, z + 4) < 34 || da.some(o => Math.hypot(o[0] - x, o[1] - z) < 14) || SPOTS.some(s => Math.hypot(s.x - x, s.z - z) < s.r + 1) || FIND_POS.some(s => Math.hypot(s.x - x, s.z - z) < 3) || obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 0.8)) continue;
+    const e = S.dazu(x, height(x, z) - 0.05, z, _q.setFromAxisAngle(_up, Math.atan2(nz, -nx)), 1, 1, 1, 1, 1, 1); e.r = 0.6; merke(e); stempel(x, z, 2.4); da.push([x, z]); seite = -seite; l = 0;
+  } }
 }
 
 // Buhnen aus Reisig: geschwungene Reihen, die den Blick durch das Watt führen

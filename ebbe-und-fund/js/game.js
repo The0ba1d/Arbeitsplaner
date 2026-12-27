@@ -17,7 +17,7 @@ const DX = [0, 1, 0, -1], DZ = [1, 0, -1, 0], key = (cx, cz) => (cx + 1000) * 40
 const SP = 0.4, LEER = new THREE.BufferGeometry(), baue = o => o.traverse(m => { if (m.userData.f) m.geometry = m.userData.f(); });
 
 export function freshState() {
-  return { v: 1, money: 0, total: 0, allTime: 0, tool: 0, up: {}, vehicles: [], moon: 0, pearls: 0, finds: [], bag: {}, quest: 0, questDone: 0, stat: { collected: 0, sold: 0, beltSold: 0, refined: 0, byType: {} }, tiles: [], pos: [4, 8], day: 0.05, last: 0, beltIncome: 0, sound: true, quality: -1, playtime: 0 };
+  return { v: 1, money: 0, total: 0, allTime: 0, tool: 0, up: {}, vehicles: [], moon: 0, pearls: 0, finds: [], bag: {}, quest: 0, questDone: 0, orte: [0], stat: { collected: 0, sold: 0, beltSold: 0, refined: 0, byType: {} }, tiles: [], pos: [4, 8], day: 0.05, last: 0, beltIncome: 0, sound: true, quality: -1, playtime: 0 };
 }
 const pack = i => [i.t, i.m, i.f, i.n, +i.p.toFixed(2), i.from], unpack = a => ({ t: a[0], m: a[1], f: a[2], n: a[3], p: a[4], from: a[5] });
 const packItem = i => i.on ? [i.t, i.r, i.x, i.z] : [i.t, i.r];
@@ -32,10 +32,10 @@ export class Game {
     this.moonT = s.moon; this.inc = { acc: 0, belt: 0, ema: 0, bema: s.beltIncome || 0, t: 0 }; this.fly = []; this.puffs = []; this.region = -1; this.bagN = 0; for (const k in s.bag) this.bagN += s.bag[k];
     this.surge = { next: 200, t: 0 }; this.build = null; this.moving = 0; this.collecting = 0; this.idle = 0; this.tint = new THREE.Color('#fff');
     this.initMeshes(); this.initItems(); this.initTiles(); this.initPlayer(); this.initProps(); this.initAmbient(); this.calc();
-    s.tiles.forEach((d, i) => { const t = this.place(BUILD[d[0]].id, d[1], d[2], d[3], true, d[4]), L = snap?.lanes[i]; if (t && L) { t.items = L[0].map(unpack); if (t.side) t.side = (L[1] || []).map(unpack); } }); this.snap = null;
+    s.tiles.forEach((d, i) => { const t = this.place(BUILD[d[0]].id, d[1], d[2], d[3], true, d[4]), L = snap?.lanes[i]; if (t && L) { t.items = L[0].map(unpack); if (t.side) t.side = (L[1] || []).map(unpack); } else if (!t && !snap) { const c = this.buildCost(BUILD[d[0]].id); s.money += c; this.zurueck = (this.zurueck || 0) + c; } }); this.snap = null; // was nicht mehr passt, wird erstattet
     this.home = this.pos.clone(); this.pos.set(-37, 0, 37); this.yaw = 2.5; this.pos.y = height(this.pos.x, this.pos.z);
   }
-  enter() { this.pos.copy(this.home); this.pos.y = height(this.pos.x, this.pos.z); this.yaw = 0; this.mode = 'play'; this.camSnap = 0.01; this.beltDirty = true; }
+  enter() { if (height(this.home.x, this.home.z) < this.level + 0.1) this.home.set(4, 0, 8); if (this.zurueck) { hooks.toast('Die Welt ist zusammengewachsen', 'Bauteile, die nicht mehr passen, sind erstattet: +' + fmt(this.zurueck) + ' Taler.'); this.zurueck = 0; } this.pos.copy(this.home); this.pos.y = height(this.pos.x, this.pos.z); this.yaw = 0; this.mode = 'play'; this.camSnap = 0.01; this.beltDirty = true; }
   // ---- Werte
   up(id) { return UP[id].eff(this.s.up[id] || 0); }
   upCost(id) { const u = UP[id]; return Math.ceil(u.base * Math.pow(u.mul, this.s.up[id] || 0)); }
@@ -89,13 +89,14 @@ export class Game {
   // ---- Fundstücke in der Welt
   initItems() { this.items = []; this.dead = []; this.grid = new Map(); this.bonus = []; this.gid = 0; if (this.snap) { this.snap.items.forEach(a => this.addItem(a)); this.snap.bonus.forEach(a => this.addGold(a)); } else for (let r = 0; r <= this.s.moon; r++) this.fillRegion(r); }
   addItem([t, r, x, z]) { const it = { t, r, x: 0, y: 0, z: 0, hp: 1, yaw: 0, born: 0, wob: 0, on: false, id: this.items.length }; this.items.push(it); if (x !== undefined) this.setItem(it, x, z); }
-  addGold([gid, x, z]) { const it = { t: GOLD, r: regionAt(x, z), wob: 0, gid }; this.setItem(it, x, z); this.bonus.push(it); this.puff(x, height(x, z) + 0.4, z, 3, '#eafaff', 1.6); }
+  addGold([gid, x, z]) { const it = { t: GOLD, r: this.gebiet(x, z), wob: 0, gid }; this.setItem(it, x, z); this.bonus.push(it); this.puff(x, height(x, z) + 0.4, z, 3, '#eafaff', 1.6); }
   gk(x, z) { return ((x + 400) / 6 | 0) * 1000 + ((z + 600) / 6 | 0); }
   fillRegion(r) {
     const a = ITEMS.findIndex(d => d.region === r), tot = ITEMS[a].w + ITEMS[a + 1].w, n = [430, 620, 640, 660, 680, 700][r];
     let cx, cz, k = 0;
     for (let i = 0; i < n; i++) { const t = Math.random() * tot < ITEMS[a].w ? a : a + 1, it = { t, r, x: 0, y: 0, z: 0, hp: 1, yaw: 0, born: 0, wob: 0, on: false, id: this.items.length }; this.items.push(it); if (k-- > 0) { const x = cx + (Math.random() - 0.5) * 11, z = cz + (Math.random() - 0.5) * 11; if (this.okSpot(x, z, r)) { this.spawn(it, x, z); continue; } } this.spawn(it); if (it.on) { cx = it.x; cz = it.z; k = 2 + Math.random() * 5; } }
   }
+  gebiet(x, z) { return Math.min(regionAt(x, z), this.s.moon); } // an den Grenzen liegt schon etwas vom nächsten Gebiet frei, seine Ware gibt es erst mit dem Mond
   okSpot(x, z, r) { return regionAt(x, z) === r && height(x, z) > REGIONS[this.s.moon].level + 0.3 && !obstacles.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 0.4) ** 2) && !this.tileAt?.(x, z); }
   spawn(it, x, z) {
     if (x === undefined) for (let n = 0; n < 8; n++) { const p = randomSpot(it.r, Math.random, REGIONS[this.s.moon].level + 0.35); if (p && this.okSpot(p[0], p[1], it.r)) { [x, z] = p; break; } }
@@ -158,7 +159,7 @@ export class Game {
     const step = this.v.belt * dt;
     for (const t of this.list) {
       const L = t.items;
-      if (t.kind === 'collector') { const rate = this.v.coll * (t.spot ? SPOT_BONUS : 1), n = Math.max(1, Math.round(rate / 0.8)); t.t += dt * rate / n; if (t.t >= 1) { if (!L.length || L[L.length - 1].p > 0.3 + SP) { t.t = Math.min(t.t - 1, 1); const r = regionAt(t.x, t.z), a = ITEMS.findIndex(d => d.region === r), k = Math.random() * (ITEMS[a].w + ITEMS[a + 1].w) < ITEMS[a].w ? a : a + 1; L.push({ t: k, m: 1, f: 0, n, p: 0.3, from: t.dir }); t.kick = 1; } else t.t = 1; } }
+      if (t.kind === 'collector') { const rate = this.v.coll * (t.spot ? SPOT_BONUS : 1), n = Math.max(1, Math.round(rate / 0.8)); t.t += dt * rate / n; if (t.t >= 1) { if (!L.length || L[L.length - 1].p > 0.3 + SP) { t.t = Math.min(t.t - 1, 1); const r = this.gebiet(t.x, t.z), a = ITEMS.findIndex(d => d.region === r), k = Math.random() * (ITEMS[a].w + ITEMS[a + 1].w) < ITEMS[a].w ? a : a + 1; L.push({ t: k, m: 1, f: 0, n, p: 0.3, from: t.dir }); t.kick = 1; } else t.t = 1; } }
       else if (t.kind === 'hopper') { if (!L.length || L[L.length - 1].p > 0.3 + SP) for (const k in t.buf) { let tot = 0; for (const q in t.buf) tot += t.buf[q]; const n = Math.min(t.buf[k], Math.ceil(tot / 50)); t.buf[k] -= n; if (t.buf[k] <= 0) delete t.buf[k]; L.push({ t: +k, m: 1, f: 0, n, p: 0.3, from: t.dir }); break; } }
       this.tickLane(t, L, step); if (t.side) this.tickLane(t, t.side, step);
     }
@@ -345,7 +346,7 @@ export class Game {
   deadScan() { this.di = ((this.di || 0) + 1) % 24; const n = this.dead.length; if (!n) return; for (let i = this.di; i < this.dead.length; i += 24) if (this.dead[i][0] < this.time) { const it = this.dead[i][1]; this.dead[i] = this.dead[this.dead.length - 1]; this.dead.pop(); this.spawn(it); } }
   interact(dt) {
     const p = this.pos, T = this.time; this.collecting = this.collectAt(p.x, p.z, this.v.radius, this.v.power, dt) > 0 && this.bagN < this.v.cap;
-    const r = regionAt(p.x, p.z); if (r !== this.region) { const first = this.region < 0; this.region = r; if (!first) hooks.region(REGIONS[r]); }
+    const r = this.gebiet(p.x, p.z); if (r !== this.region) { this.region = r; const o = this.s.orte; if (!o.includes(r)) { o.push(r); hooks.region(REGIONS[r]); } } // Name nur beim ersten Betreten
     let near = null; for (const k in PLACES) if (PLACES[k].r && Math.hypot(p.x - PLACES[k].x, p.z - PLACES[k].z) < PLACES[k].r + 2) near = k; if (near !== this.near) { this.near = near; hooks.refresh(); }
     if (near === 'markt' && this.bagN) { let a = 0, n = 0; const out = {}; this.drain(Math.max(1, Math.ceil(this.v.cap * 1.1 * dt)), (t, c) => { a += this.price(t) * c; n += c; out[t] = (out[t] || 0) + c; if (this.fly.length < 160 && Math.random() < 0.5) this.fly.push({ t, a: v3(p.x, p.y + 1.8, p.z), b: v3(PLACES.markt.x + (Math.random() - 0.5) * 4, height(PLACES.markt.x, PLACES.markt.z) + 1.7, PLACES.markt.z + 1), k: 0, d: 0.4, y: 2.5 }); }); this.earn(a); this.s.stat.sold += n; if (this.guest) this.net.cmd(['sell', out]); this.sellSum = (this.sellSum || 0) + a; if (T > (this.sellT || 0) || !this.bagN) { this.sellT = T + 0.28; hooks.float('+' + fmt(this.sellSum), p.x, p.y + 3.2, p.z); this.sellSum = 0; play.coin(); this.puff(p.x, p.y + 1.5, p.z, 3, '#ffcf4a', 1.4); } }
     if (this.bagN && !this.build) for (const t of this.list) if (t.kind === 'hopper' && Math.hypot(t.x - p.x, t.z - p.z) < 2.8) { const out = {}; this.drain(Math.max(1, Math.ceil(this.v.cap * 1.1 * dt)), (k, c) => { out[k] = (out[k] || 0) + c; if (!this.guest) t.buf[k] = (t.buf[k] || 0) + c; if (this.fly.length < 160 && Math.random() < 0.5) this.fly.push({ t: k, a: v3(p.x, p.y + 1.8, p.z), b: v3(t.x, t.y + 2, t.z), k: 0, d: 0.35, y: 2 }); }); if (this.guest) this.net.cmd(['hop', t.cx, t.cz, out]); else this.emit('h', t.cx, t.cz, out); play.place(); break; }
