@@ -78,8 +78,8 @@ void main(){
     sc(u,19.,8.,0,.07,6.3,0.);c=mix(c*(1.-.3*gS),mix(C(214.,178.,150.),C(255.,246.,232.),gI.x)*(.75+gH*19.*.9),gD);h+=gH*.3*gD;
     sc(u,12.,12.,5,.045,6.3,0.);c=mix(c*(1.-.3*gS),mix(C(255.,236.,222.),C(248.,176.,158.),ss(.3,.8,gI.x))*(.7+gH*12.*4.),gD);h+=gH*.35*gD;
   }else if(L==1){ // Watt: breite, flache Rücken, nasse Rinnen
-    vec3 r=rip(u,11.,5.);float p=pow(sin(r.x*3.1416),1.3);p=mix(.45,p,r.y);float k=ss(-.35,.1,n1)*.7+.3;h=p*k*.1+n1*.07+n2*.016;
-    float dry=clamp(p*k*1.1+n2*.5+n1*.3,0.,1.);c=mix(C(178.,146.,118.),C(235.,207.,168.),ss(.0,.85,dry));rg=mix(.0,1.,ss(.05,.5,dry));c*=1.+n3*.12;
+    vec3 r=rip(u,11.,5.);float p=pow(sin(r.x*3.1416),1.3);p=mix(.45,p,r.y);float k=ss(-.35,.1,n1)*.7+.3;h=p*k*.058+n1*.07+n2*.016;
+    float dry=clamp(p*k*1.1+n2*.5+n1*.3,0.,1.);c=mix(C(202.,170.,142.),C(238.,212.,176.),ss(.0,.85,dry));rg=mix(.0,1.,ss(.05,.5,dry));c*=1.+n3*.12;
     vec3 v=vo(u*9.,9.,21.);if(v.z<.3){float d=v.x;float a=ss(.24,.05,d);float w=sin(d*95.+n2*9.+n3*4.)*.5+.5;h+=a*(.05+.035*w);c=mix(c,mix(C(140.,108.,88.),C(206.,172.,134.),w),a*.85);rg=mix(rg,.8,a);} // Häufchen vom Wattwurm
     sc(u,14.,14.,5,.06,6.3,0.);c=mix(c*(1.-.35*gS),mix(C(248.,232.,222.),C(112.,128.,158.),step(.6,gI.x))*(.6+gH*14.*4.),gD);h+=gH*.4*gD;rg=mix(rg,.5,gD);
   }else if(L==2){ // Kalksand mit Korallenbruch
@@ -88,7 +88,7 @@ void main(){
       vec3 b=q<.4?C(255.,244.,230.):q<.6?C(250.,190.,178.):q<.78?C(236.,136.,140.):q<.9?C(196.,160.,214.):C(255.,214.,150.);c=mix(c*(1.-.34*gS),b*(.62+gH*n*(k==1?4.5:1.9))*(1.+n3*.3),gD);h+=gH*.55*gD;}
   }else if(L==3){ // Moospolster, darüber Laub
     vec3 v=vo(u*15.+vec2(n2,n1)*1.6,15.,50.),w=vo(u*46.,46.,51.);float cu=1.-v.x*v.x*1.1;h=cu*.09+n1*.12+(1.-w.x)*.018+n3*.01;
-    float m=ss(-.42,-.08,n1+n2*.5);vec3 mo=mix(C(104.,128.,68.),C(166.,184.,98.),clamp(cu*.62+(1.-w.x)*.42+n3*.8-.18,0.,1.));vec3 so=mix(C(112.,98.,66.),C(152.,134.,92.),clamp(.5+n2+n3,0.,1.));c=mix(so,mo,m);h*=mix(.6,1.,m);
+    float m=ss(-.42,-.08,n1+n2*.5);vec3 mo=mix(C(78.,122.,92.),C(142.,182.,124.),clamp(cu*.62+(1.-w.x)*.42+n3*.8-.18,0.,1.));vec3 so=mix(C(110.,104.,84.),C(152.,142.,112.),clamp(.5+n2+n3,0.,1.));c=mix(so,mo,m);h*=mix(.6,1.,m);
     for(int k=0;k<3;k++){float f=float(k),n=17.-f*4.;sc(u,n,60.+f*4.,1,.2-.04*f,6.3,0.);float q=gI.x;vec3 b=q<.4?C(166.,172.,82.):q<.7?C(200.,172.,86.):q<.84?C(190.,126.,74.):C(126.,150.,74.);float rib=ss(.012,.0,abs(gQ.y+.06*gQ.x*gQ.x))*.25;c=mix(c*(1.-.42*gS),b*(.62+gH*n*3.6+rib+n3*.4),gD);h=mix(h,max(h,.08)+gH*.8,gD);}
   }else if(L==4){ // Schlick mit Holzresten und Rost
     vec3 v=vo(u*7.+vec2(n2,n1)*1.2,7.,70.);float cr=ss(.07,.0,v.y-v.x)*ss(.05,.3,n1);h=n1*.14+n2*.025-cr*.03;
