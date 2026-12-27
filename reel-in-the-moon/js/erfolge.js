@@ -32,7 +32,7 @@ export const ERFOLGE = uebersetzt([
   { id: 'STRANDGUT', name: 'Was ist das denn?', desc: 'Grabe deinen ersten besonderen Fund aus.', c: s => [s.finds.length, 1] },
   { id: 'EIN_PAAR', name: 'Endlich ein Paar', desc: 'Finde beide Gummistiefel, Größe 41.', c: s => [(s.finds.includes(1) ? 1 : 0) + (s.finds.includes(14) ? 1 : 0), 2] },
   { id: 'MUSEUM', name: 'Reif fürs Museum', desc: 'Finde alle 36 besonderen Funde.', c: s => [s.finds.length, FINDS.length] },
-  { id: 'ZU_ZWEIT', name: 'Pfote in Pfote', desc: 'Spiele mit mindestens einem anderen Otter.', c: (s, g) => [g.peers.size, 1] },
+  { id: 'ZU_ZWEIT', name: 'Pfote in Pfote', desc: 'Spiele mit mindestens einem Freund.', c: (s, g) => [g.peers.size, 1] },
   { id: 'VIER_OTTER', name: 'Otterbande', desc: 'Spiele zu viert in einer Welt.', c: (s, g) => [g.peers.size, 3] },
   { id: 'VOLLMOND', name: 'Großer Vollmond', desc: 'Lass die Flut alles zurückholen und beginne von vorn.', c: s => [s.pearls, 1] },
 ], 'name', 'desc');

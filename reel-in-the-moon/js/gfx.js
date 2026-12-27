@@ -6,7 +6,7 @@ import { lerp, smooth, TAU } from './util.js';
 
 export { U, NOISE, clay, finalPass };
 export const scene = new THREE.Scene();
-export const camera = new THREE.PerspectiveCamera(36, 1, 1, 2600);
+export const camera = new THREE.PerspectiveCamera(36, 1, 1, 2600); // hängt in der Szene, weil sie in der Egoperspektive Hände trägt
 scene.fog = new THREE.Fog('#fff', 80, 340);
 export let renderer;
 export const quality = { level: 2, ratio: 1 }; // 3 Kino, 2 schön, 1 mittel, 0 schnell

@@ -10,6 +10,7 @@ import { tx, dez, lang, setLang } from './sprache.js';
 import { opt, merke } from './opt.js';
 import { AKTIONEN, name, belege, geaendert, zuruecksetzen } from './tasten.js';
 import { pad, taste, belegung } from './pad.js';
+import { FIGUREN } from './figuren.js';
 import { ERFOLGE, hat, stand } from './erfolge.js';
 
 export const $ = id => document.getElementById(id);
@@ -89,6 +90,7 @@ function optionen() {
   const T = opt.ton, an = [[tx('Aus'), 0], [tx('An'), 1]], liste = l => `<div class="steps">${l.map(k => `<div><b>${esc(k[0])}</b><span>${k[1]}</span></div>`).join('')}</div>`;
   return kopf('Optionen', g.guest ? 'Du bist zu Gast. Gespeichert wird beim Gastgeber, deine eigene Welt wartet unverändert.' : globalThis.steam ? 'Der Spielstand wird laufend gesichert, auch in der Steam Cloud.' : 'Der Spielstand liegt auf diesem Gerät und wird laufend gesichert.')
     + seg('Sprache', [['Deutsch', 'de'], ['English', 'en']], 'lang', lang)
+    + `<div class="row"><b>${tx('Figur')}</b><button class="buy sec" data-a="figur">${esc(FIGUREN.find(f => f.id === g.figur)?.name)}, ${tx('wechseln')}</button></div>`
     + `<h3>${tx('Ton')}</h3>` + regler('Gesamt', 'alles', T.alles) + regler('Musik', 'musik', T.musik) + regler('Effekte', 'effekte', T.effekte) + regler('Meer', 'meer', T.meer)
     + `<h3>${tx('Bild')}</h3>` + seg('Grafik', ['Schnell', 'Mittel', 'Schön', 'Kino'].map((n, v) => [tx(n), v]), 'gfx', quality.level) + seg('Sicht', [[tx('Von außen'), 0], [tx('Egoperspektive'), 1]], 'ego', +opt.ego) + (touch && !pad.aktiv ? '' : regler('Mausempfindlichkeit', 'maus', opt.maus, 30, 250))
     + (globalThis.steam ? `<div class="row"><b>${tx('Fenster')}</b><div class="btns"><button class="buy sec" data-a="screen">${tx('Vollbild')}</button><button class="buy poor" data-a="quit">${tx('Beenden')}</button></div></div>` : '')
@@ -103,14 +105,25 @@ const coinTxt = c => tx('{0} Taler', fmt(c));
 const esc = t => String(t).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 function koop() {
   const K = api.koop, n = K.net; if (!K.kind) return kopf('Koop', NOSTEAM);
-  if (!n) return kopf('Koop', 'Bis zu vier Otter teilen sich eine Welt, einen Geldbeutel und alle Bänder.') + `<div class="kbox"><h3>${tx('Deine Welt öffnen')}</h3><p>${tx('Du bist Gastgeber. Fortschritt landet in deinem Spielstand.')}</p><button class="buy" data-a="open">${tx('Welt öffnen')}</button></div><div class="kbox"><h3>${tx('Beitreten')}</h3><p>${tx('Nimm eine Steam-Einladung an oder gib den Code des Gastgebers ein.')}</p><div class="join"><input id="jcode" aria-label="${tx('Code des Gastgebers')}" placeholder="${tx('Code')}" autocomplete="off" spellcheck="false"><button class="buy sec" data-a="join">${tx('Beitreten')}</button></div></div>`;
-  const l = n.players(); return `<h2>${tx('Koop')}</h2><p>${tx('{0} von 4 Ottern am Strand.', l.length)} ${tx(n.host ? 'Das ist deine Welt.' : 'Du bist zu Gast.')}</p>` + [0, 1, 2, 3].map(i => { const p = l.find(p => p.slot === i); return p ? `<div class="pl"><i style="background:${COATS[i][0]}"></i><div><b>${esc(p.name)}</b><span>${tx(i ? 'Gast' : 'Gastgeber')}${p.me ? ', ' + tx('das bist du') : ''}</span></div>${p.me ? '' : `<button class="buy sec" data-a="goto:${i}">${tx('Hingehen')}</button>`}</div>` : `<div class="pl no"><i></i><div><b>${tx('Freier Platz')}</b></div></div>`; }).join('')
+  if (!n) return kopf('Koop', 'Bis zu vier Freunde teilen sich eine Welt, einen Geldbeutel und alle Bänder.') + `<div class="kbox"><h3>${tx('Deine Welt öffnen')}</h3><p>${tx('Du bist Gastgeber. Fortschritt landet in deinem Spielstand.')}</p><button class="buy" data-a="open">${tx('Welt öffnen')}</button></div><div class="kbox"><h3>${tx('Beitreten')}</h3><p>${tx('Nimm eine Steam-Einladung an oder gib den Code des Gastgebers ein.')}</p><div class="join"><input id="jcode" aria-label="${tx('Code des Gastgebers')}" placeholder="${tx('Code')}" autocomplete="off" spellcheck="false"><button class="buy sec" data-a="join">${tx('Beitreten')}</button></div></div>`;
+  const l = n.players(); return `<h2>${tx('Koop')}</h2><p>${tx('{0} von 4 Plätzen am Strand sind besetzt.', l.length)} ${tx(n.host ? 'Das ist deine Welt.' : 'Du bist zu Gast.')}</p>` + [0, 1, 2, 3].map(i => { const p = l.find(p => p.slot === i); return p ? `<div class="pl"><i style="background:${COATS[i][0]}"></i><div><b>${esc(p.name)}</b><span>${tx(i ? 'Gast' : 'Gastgeber')}${p.me ? ', ' + tx('das bist du') : ''}, ${esc(FIGUREN.find(f => f.id === p.figur)?.name || '')}</span></div>${p.me ? `<button class="buy sec" data-a="figur">${tx('Figur wechseln')}</button>` : `<button class="buy sec" data-a="goto:${i}">${tx('Hingehen')}</button>`}</div>` : `<div class="pl no"><i></i><div><b>${tx('Freier Platz')}</b></div></div>`; }).join('')
     + (l.length < 4 ? `<div class="kbox"><h3>${tx('Freunde holen')}</h3><div class="code"><b>${n.tp.code}</b><button class="buy sec" data-a="copy">${tx('Kopieren')}</button></div>${n.tp.invite ? `<button class="buy" data-a="invite">${tx('Über Steam einladen')}</button>` : ''}</div>` : '') + `<div class="btns"><button class="buy poor" data-a="leave">${tx(n.host ? 'Welt schließen' : 'Verlassen')}</button></div>`;
 }
 const NOSTEAM = 'Zusammen spielen geht in der Steam-Version für den Computer. Dein Spielstand lässt sich dorthin mitnehmen: unter Optionen einen Code erstellen und drüben laden.';
 export function coopMenu() {
   if (!api.koop.kind) return dialog(tx('Zusammen spielen'), tx(NOSTEAM), [[tx('Alles klar')]]);
-  dialog(tx('Zusammen spielen'), tx('Bis zu vier Otter teilen sich eine Welt, einen Geldbeutel und alle Bänder. Zum Beitreten den Code des Gastgebers eingeben oder seine Steam-Einladung annehmen.'), [[tx('Mit Code beitreten'), v => v.trim() ? api.koop.join(v) : coopMenu()], [tx('Meine Welt öffnen'), () => api.koop.open()], [tx('Zurück'), null, 'poor']], null, tx('Code'));
+  dialog(tx('Zusammen spielen'), tx('Bis zu vier Freunde teilen sich eine Welt, einen Geldbeutel und alle Bänder. Zum Beitreten den Code des Gastgebers eingeben oder seine Steam-Einladung annehmen.'), [[tx('Mit Code beitreten'), v => v.trim() ? api.koop.join(v) : coopMenu()], [tx('Meine Welt öffnen'), () => api.koop.open()], [tx('Zurück'), null, 'poor']], null, tx('Code'));
+}
+// ---- Figur wählen: auf dem Titelbild, in den Optionen und im Koop-Menü
+let bilder = null;
+function portraets() { if (bilder) return; bilder = makeThumbs(FIGUREN.map(f => ['f_' + f.id, [M.otter(COATS[g.slot], f.id).body], 0.42, 0.86, 0.02, 0.12]), 360); }
+export function werbild() { const f = FIGUREN.find(f => f.id === g.figur) || FIGUREN[0], b = $('wer'); b.children[1].textContent = f.name; const k = makeThumbs([['x', [M.otter(COATS[g.slot], f.id).head], 0.35, 0.7, -0.02, 0.05]], 192).x; if (k) { b.children[0].src = k; thumbs.t0 = k; dirty = true; } }
+export function figuren() {
+  const c = $('dcard'); c.classList.add('breit'); c.innerHTML = `<h2>${tx('Wer geht an den Strand?')}</h2><p>${tx('Alle können dasselbe. Nimm, wen du magst, wechseln geht jederzeit.')}</p><div class="wahl">${FIGUREN.map(f => `<button data-f="${f.id}"><img alt=""><b>${f.name}</b><i>${f.art}</i><span>${f.desc}</span></button>`).join('')}</div><div class="btns"><button class="buy" data-zu>${tx('Fertig')}</button></div>`;
+  const zeig = () => c.querySelectorAll('[data-f]').forEach(b => { b.classList.toggle('on', b.dataset.f === g.figur); b.setAttribute('aria-pressed', b.dataset.f === g.figur); });
+  c.onclick = e => { const b = e.target.closest('[data-f]'); if (b) { opt.figur = b.dataset.f; merke(); g.setFigur(opt.figur); audio.play.place(); zeig(); } else if (e.target.closest('[data-zu]')) { closeDialog(); werbild(); if (tab) renderBody(); } };
+  zeig(); $('dlg').hidden = false; c.querySelector('.on')?.focus({ preventScroll: true });
+  setTimeout(() => { portraets(); c.querySelectorAll('[data-f]').forEach(b => { b.firstChild.src = bilder['f_' + b.dataset.f] || ''; }); }, 30);
 }
 export const closeDialog = () => { $('dlg').hidden = true; };
 function onBody(e) {
@@ -121,13 +134,13 @@ function onBody(e) {
   else if (a === 'reise') { if (g.reise(+v)) close(); }
   else if (a === 'goto') { if (api.koop.net.goTo(+v)) close(); } else if (a === 'leave') { close(); api.koop.leave(); } else if (a === 'screen') steam.fullscreen(); else if (a === 'quit') steam.quit();
   else if (a === 'lang') { opt.lang = v; merke(); sprache(v); } else if (a === 'taste') { warte = warte === v ? null : v; renderBody(); } else if (a === 'tastenweg') { zuruecksetzen(); hinweise(); dirty = true; renderBody(); } else if (a === 'umkehren' || a === 'ruetteln') { opt[a] = !!+v; merke(); renderBody(); }
-  else if (a === 'ego') sicht(!!+v);
+  else if (a === 'ego') sicht(!!+v); else if (a === 'figur') figuren();
   else if (a === 'gfx') { s.quality = +v; setQuality(+v); renderBody(); }
   else if (a === 'exp') { $('code').value = api.exportCode(); $('code').select(); navigator.clipboard?.writeText($('code').value).then(() => toast(tx('Code kopiert'), tx('Auf dem anderen Gerät einfügen und laden.')), () => {}); }
   else if (a === 'imp') { const n = api.parseCode($('code').value); n ? api.restart(n) : toast(tx('Das ist kein Spielstand'), tx('Der Code muss vollständig eingefügt sein.')); }
   else if (a === 'reset') dialog(tx('Wirklich neu anfangen?'), tx('Dein ganzer Fortschritt geht verloren, auch Fundbuch und Mondperlen.'), [[tx('Lieber nicht')], [tx('Neu anfangen'), () => api.restart(null)]]);
 }
-export function dialog(t, p, btns, sum, field) { $('dcard').innerHTML = '<h2></h2><p></p>' + (sum ? `<div class="sum">${coin}<span></span></div>` : '') + (field ? '<input aria-label="' + tx('Code des Gastgebers') + '" autocomplete="off" spellcheck="false">' : '') + '<div class="btns"></div>'; const c = $('dcard'); c.children[0].textContent = t; c.children[1].textContent = p; if (sum) c.querySelector('.sum span').textContent = sum; if (field) { const e = c.querySelector('input'); e.placeholder = field; e.onkeydown = k => { if (k.key === 'Enter') { k.preventDefault(); c.querySelector('button').click(); } }; } btns.forEach(([n, f, cls], i) => { const b = document.createElement('button'); b.className = 'buy ' + (cls || (i || btns.length === 1 ? '' : 'sec')); b.textContent = n; b.onclick = () => { $('dlg').hidden = true; f?.(c.querySelector('input')?.value); }; c.lastChild.append(b); }); $('dlg').hidden = false; c.querySelector('button').focus({ preventScroll: true }); }
+export function dialog(t, p, btns, sum, field) { $('dcard').classList.remove('breit'); $('dcard').onclick = null; $('dcard').innerHTML = '<h2></h2><p></p>' + (sum ? `<div class="sum">${coin}<span></span></div>` : '') + (field ? '<input aria-label="' + tx('Code des Gastgebers') + '" autocomplete="off" spellcheck="false">' : '') + '<div class="btns"></div>'; const c = $('dcard'); c.children[0].textContent = t; c.children[1].textContent = p; if (sum) c.querySelector('.sum span').textContent = sum; if (field) { const e = c.querySelector('input'); e.placeholder = field; e.onkeydown = k => { if (k.key === 'Enter') { k.preventDefault(); c.querySelector('button').click(); } }; } btns.forEach(([n, f, cls], i) => { const b = document.createElement('button'); b.className = 'buy ' + (cls || (i || btns.length === 1 ? '' : 'sec')); b.textContent = n; b.onclick = () => { $('dlg').hidden = true; f?.(c.querySelector('input')?.value); }; c.lastChild.append(b); }); $('dlg').hidden = false; c.querySelector('button').focus({ preventScroll: true }); }
 
 // ---- Meldungen
 export function toast(t, d = '', cls = '') { const e = document.createElement('div'); e.className = 'toast ' + cls; e.innerHTML = '<b></b><span></span>'; e.children[0].textContent = t; e.children[1].textContent = d; const T = $('toasts'); while (T.children.length > 2) T.firstChild.remove(); T.append(e); setTimeout(() => e.classList.add('bye'), 3600); setTimeout(() => e.remove(), 4100); }

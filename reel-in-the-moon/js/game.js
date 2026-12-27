@@ -13,6 +13,7 @@ import { Tore } from './tor.js';
 import { play } from './audio.js';
 import { animOle, tiere } from './leben.js';
 import { opt } from './opt.js';
+import { figur } from './figuren.js';
 
 const UP = Object.fromEntries(UPGRADES.map(u => [u.id, u])), VD = Object.fromEntries(VEHICLES.map(v => [v.id, v]));
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -277,14 +278,13 @@ export class Game {
   }
   rotateBuild() { const b = this.build; if (!b) return; if (b.a && b.kind === 'belt') b.flip = !b.flip; else { b.dir = (b.dir + 3) % 4; const t = b.b && this.tiles.get(key(...b.b)); if (t && t.kind !== 'ramp') { if (this.guest) this.net.cmd(['rot', t.cx, t.cz]); else this.setDir(t, (t.dir + 3) % 4); } } this.buildHover(b.b); }
 
-  // ---- Ole
+  // ---- Die eigene Figur
   initPlayer() {
-    this.makeAvatar(this, this.slot);
+    this.figur = figur(opt.figur); this.makeAvatar(this, this.slot); this.initHand();
     this.arrow = new THREE.Mesh(M.arrowGeo(), clay()); this.arrow.visible = false; scene.add(this.arrow);
   }
   makeAvatar(A, slot) {
-    const mat = clay(); Object.assign(A, M.oleFigur(COATS[slot])); const P = A.pl;
-    P.scale.setScalar(1.12); scene.add(P); this.setTool(A);
+    const mat = clay(); this.makeFigur(A, slot);
     // Jedes Fahrzeugteil kennt seine Bauanleitung (userData.f); gebaut wird erst beim ersten Einsteigen
     const teil = (f, par, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(LEER, mat); m.userData.f = f; m.castShadow = m.receiveShadow = true; m.position.set(x, y, z); par.add(m); return m; };
     A.vg = {}; const mk = (id, extra) => { const g = new THREE.Group(); g.body = teil(M.vehicleGeo[id], g); extra?.(g); g.visible = false; scene.add(g); A.vg[id] = g; };
@@ -293,6 +293,22 @@ export class Game {
     mk('buggy', g => wh(g, M.wheelGeo.buggy, [[1.05, 0.6, 1.05], [-1.05, 0.6, 1.05], [1.05, 0.6, -1.1], [-1.05, 0.6, -1.1]]));
     mk('gleiter', g => { g.prop = teil(M.propGeo, g.body, 0, 1.75, -1.55); });
     mk('krabbler', g => { g.legs = []; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const o = new THREE.Group(), l = teil(M.crabLeg, o); if (s < 0) l.rotation.y = Math.PI; o.position.set(s * 1.35, 1.75, -0.8 + i * 0.85); o.rotation.y = s * (1 - i) * 0.32; o.ph = (i + (s > 0 ? 1 : 0)) % 2; o.sd = s; g.add(o); g.legs.push(o); } g.claws = [-1, 1].map(s => { const c = teil(M.crabClaw, g, s * 1.55, 1.9, 1.1); c.rotation.y = -s * 0.25; return c; }); g.lid = teil(M.crabLid, g.body, 0, 3.62, 1.22); });
+  }
+  makeFigur(A, slot) { A.pl?.removeFromParent(); Object.assign(A, M.oleFigur(COATS[slot], A.figur)); A.an = A.stufeQ = null; A.pl.scale.setScalar(1.12); scene.add(A.pl); this.setTool(A); }
+  setFigur(id, A = this) { if (A.figur === id) return; A.figur = id; this.makeFigur(A, A.slot); this.burst(A.pos, 14, COATS[A.slot][0]); if (A === this) { this.initHand(); this.net?.figurNeu(); } }
+  // Hände für die Egoperspektive: hängen an der Kamera, das Werkzeug liegt in der rechten
+  initHand() {
+    this.hand?.removeFromParent(); const H = this.hand = new THREE.Group(), mat = clay(), leer = !this.s.tool; H.visible = false; H.wer = this.figur + this.s.tool; for (const o of [...camera.children]) o.removeFromParent();
+    const teil = (f, par) => { const m = new THREE.Mesh(LEER, mat); m.userData.f = f; m.receiveShadow = true; m.frustumCulled = false; par.add(m); return m; }, c = COATS[this.slot];
+    H.r = new THREE.Group(); H.l = new THREE.Group(); H.add(H.r, H.l); teil(() => M.armGeo(c, this.figur, false, leer), H.r); teil(() => M.armGeo(c, this.figur, true, true), H.l); if (!leer) H.t = teil(M.toolGeo[this.s.tool], H.r); camera.add(H);
+  }
+  tickHand(dt) {
+    const an = this.cam.e > 0.8 && (!this.vehicle || this.vehicle === 'wagen'); if (this.hand.wer !== this.figur + this.s.tool) this.initHand(); const H = this.hand; H.visible = an; if (!an) return; if (H.q !== quality.level) { H.q = quality.level; baue(H); }
+    const c = this.cam, T = this.time, w = c.w || 0, zug = H.zug = damp(H.zug || 0, this.collecting ? 1 : 0, 8, dt), dy = angDamp(0, c.yaw - (H.yaw ?? c.yaw), 1, 1); H.yaw = c.yaw; H.nach = clamp(damp(H.nach || 0, clamp(dy / Math.max(dt, 0.004) * 0.02, -0.1, 0.1), 9, dt), -0.1, 0.1);
+    const s = Math.sin(c.geh), k = Math.abs(Math.cos(c.geh)), eng = camera.aspect < 1 ? 0.62 : 1, harke = Math.sin(T * 7) * zug, hub = Math.sin(T * 1.7) * 0.008;
+    H.position.set(H.nach * 0.8, -c.hoch * 0.05, 0); H.rotation.set(0, H.nach * 0.6, 0);
+    if (H.t) { H.r.position.set(0.34 * eng, -0.36 + hub - k * 0.03 * w + harke * 0.02, -0.72 - harke * 0.07); H.r.rotation.set(0.12 + harke * 0.12 - c.hoch * 0.1, 0.05 + s * 0.03 * w, 0.1); H.t.rotation.set(0.62 + harke * 0.1, 0, 0); } else { H.r.position.set(0.31 * eng, -0.33 + hub + s * 0.045 * w, -0.66 - s * 0.09 * w - Math.max(0, harke) * 0.12); H.r.rotation.set(s * 0.12 * w, 0, 0); }
+    H.l.position.set(-0.31 * eng, -0.35 - hub - s * 0.045 * w - (H.t ? 0.06 : 0), -0.66 + s * 0.09 * w - Math.max(0, -harke) * (H.t ? 0 : 0.12)); H.l.rotation.set(-s * 0.12 * w, 0, 0);
   }
   dropAvatar(A) { scene.remove(A.pl); for (const k in A.vg) scene.remove(A.vg[k]); }
   setTool(only) { for (const A of only ? [only] : [this, ...this.peers.values()]) { A.toolM?.removeFromParent(); const g = M.toolGeo[this.s.tool](); A.toolM = null; if (g) { A.toolM = new THREE.Mesh(g, clay()); A.toolM.castShadow = true; A.toolM.userData.f = M.toolGeo[this.s.tool]; A.toolM.position.set(0, -0.36, 0.05); A.o.er.add(A.toolM); } } }
@@ -401,7 +417,7 @@ export class Game {
       for (const k in A.vg) A.vg[k].visible = k === A.vehicle; this.animPlayer(dt, A);
     }
   }
-  addPeer(slot, name) { const h = this.peers.get(slot)?.pos || this.pos, A = { slot, name, pos: h.clone(), to: h.clone(), vel: v3(), yaw: 0, toYaw: 0, moving: 0, idle: 0, vehicle: null, collecting: false, fill: 0, region: 0 }; this.makeAvatar(A, slot); this.peers.set(slot, A); this.burst(A.pos, 18, COATS[slot][0]); return A; }
+  addPeer(slot, name, fig = 'ole') { const h = this.peers.get(slot)?.pos || this.pos, A = { slot, name, figur: fig, pos: h.clone(), to: h.clone(), vel: v3(), yaw: 0, toYaw: 0, moving: 0, idle: 0, vehicle: null, collecting: false, fill: 0, region: 0 }; this.makeAvatar(A, slot); this.peers.set(slot, A); this.burst(A.pos, 18, COATS[slot][0]); return A; }
   dropPeer(slot) { const A = this.peers.get(slot); if (!A) return; this.dropAvatar(A); this.peers.delete(slot); }
   snapshot(slot) { // vollständiger Weltstand für einen neuen Gast
     const s = JSON.parse(JSON.stringify(this.serialize())), dry = height(this.pos.x, this.pos.z) > this.level - 0.5; s.bag = {}; s.pos = dry ? [this.pos.x, this.pos.z] : [4, 8];
@@ -431,7 +447,7 @@ export class Game {
     const c = this.cam, portrait = camera.aspect < 0.8;
     // e: 0 von außen, 1 durch die Augen. Zum Bauen und in Kamerafahrten geht es von selbst nach außen
     c.e = clamp(c.e + dt * (this.imKopf() ? 2.2 : -2.6), 0, 1); const E = ease(c.e), fov = lerp(camera.aspect < 1 ? 50 : 36, camera.aspect < 1 ? 74 : 64, E), nah = c.e > 0 ? 0.12 : 1; if (Math.abs(camera.fov - fov) > 0.01 || camera.near !== nah) { camera.fov = fov; camera.near = nah; camera.updateProjectionMatrix(); }
-    U.ego.value = c.e > 0.5 ? 1 : 0; this.pl.visible = c.e < 0.72;
+    U.ego.value = c.e > 0.5 ? 1 : 0; this.pl.visible = c.e < 0.72; if (this.mode !== 'play') this.hand.visible = false;
     if (this.mode === 'title') { const a = Math.sin(this.time * 0.07); camera.position.set(-50 + a * 1.5, height(-46, 46) + 5.6, 63); const y = 0.2 + (portrait ? 0.14 : 0) + a * 0.012; camera.lookAt(camera.position.x + Math.sin(y) * 50, camera.position.y + (portrait ? 7 : 7.4), camera.position.z - Math.cos(y) * 50); c.look.set(0, 2, 0); return; }
     if (this.mode === 'cine' && this.cine.tor) { // das Tor geht auf: vor dem Tor heranfahren, danach zurück zu Ole
       const q = this.cine, T = q.T; q.t += dt; const t = q.t, e = ease(clamp(t / 1.6, 0, 1)); _p.lerpVectors(q.a, q.b, smooth(1.2, 6.2, t)); _p.y = Math.max(_p.y, height(_p.x, _p.z) + 3); camera.position.lerpVectors(q.p0, _p, e); c.look.lerpVectors(q.l0, _n.set(T.x + T.nx * smooth(3, 6, t) * 6, T.y + 4.6, T.z + T.nz * smooth(3, 6, t) * 6), e); camera.lookAt(c.look);
@@ -453,6 +469,7 @@ export class Game {
       this.auge(_p); _p.y += Math.sin(c.geh * 2) * 0.045 * c.w + (fuss ? 0 : Math.sin(this.time * 17) * 0.006 * Math.min(1, v / 8)); _p.x += Math.cos(c.yaw) * Math.sin(c.geh) * 0.035 * c.w; _p.z -= Math.sin(c.yaw) * Math.sin(c.geh) * 0.035 * c.w;
       _p.y = Math.max(_p.y, height(_p.x, _p.z) + 0.5, this.level + 0.35); camera.position.lerp(_p, E); _q.setFromEuler(_eb.set(c.hoch, c.yaw, 0)); camera.quaternion.slerp(_q, E);
     }
+    this.tickHand(dt);
   }
   auge(p) { const id = this.vehicle, V = id && id !== 'wagen' && this.vg[id]; if (V) return p.set(0, SITZ[id][1] + AUGE[id], SITZ[id][2] + 0.25).applyQuaternion(V.quaternion).add(V.position); return p.set(this.pos.x, this.pos.y + 1.95, this.pos.z); }
   pick(nx, ny) { // Bildschirm → Feld, Strahl gegen das Höhenfeld

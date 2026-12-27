@@ -121,7 +121,7 @@ export const FINDS = [
   { r: 2, name: 'Taucherhelm', text: 'Innen klebt ein Zettel: „Nicht ohne Frühstück tauchen.“' },
   { r: 3, name: 'Moosbedeckte Uhr', text: 'Geht zweimal am Tag richtig, und zwar bei Ebbe.' },
   { r: 3, name: 'Dritte Flaschenpost', text: '„Im Kelp ist es still. Ich glaube, die Pflanzen hören zu.“' },
-  { r: 3, name: 'Geschnitzter Otter', text: 'Sieht dir verblüffend ähnlich.' },
+  { r: 3, name: 'Geschnitzter Otter', text: 'Sieht Ole verblüffend ähnlich.' },
   { r: 4, name: 'Schiffsglocke „Henriette“', text: 'Ein Schlag, und alle Möwen drehen sich um.' },
   { r: 4, name: 'Logbuch', text: 'Letzter Eintrag: „Nur kurz angelegt. Schöner Ort. Wir bleiben.“' },
   { r: 4, name: 'Rechter Gummistiefel', text: 'Größe 41. Endlich.' },
@@ -169,7 +169,7 @@ export const TORE = [null,
 
 // Ziele. check(s, g) → [ist, soll]
 export const QUESTS = [
-  { t: 'Sammle Treibholz und Muscheln', d: 'Lauf einfach darüber. Ole macht den Rest.', at: null, reward: 10, c: s => [s.stat.collected, 8] },
+  { t: 'Sammle Treibholz und Muscheln', d: 'Lauf einfach darüber. Der Rest geht von selbst.', at: null, reward: 10, c: s => [s.stat.collected, 8] },
   { t: 'Verkaufe am Fischmarkt', d: 'Stell dich vor den Stand mit der gestreiften Markise.', at: 'markt', reward: 10, c: s => [s.stat.sold, 8] },
   { t: 'Kaufe den Strandrechen', d: 'In der Werkstatt unter „Werkzeuge“.', at: 'werkstatt', reward: 15, c: s => [s.tool, 1] },
   { t: 'Hol den Mond ein Stück näher', d: 'An der Mondwinde am Leuchtturm. Das Meer weicht zurück.', at: 'winde', reward: 60, c: s => [s.moon, 1] },

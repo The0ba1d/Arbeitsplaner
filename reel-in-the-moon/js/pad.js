@@ -52,7 +52,7 @@ export function tickPad(dt, g) {
   const st = { [HOCH]: an[HOCH] || ly < -0.6, [RUNTER]: an[RUNTER] || ly > 0.6, [LINKS]: an[LINKS] || lx < -0.6, [RECHTS]: an[RECHTS] || lx > 0.6 };
   const menue = root => { for (const [b, x, y] of [[HOCH, 0, -1], [RUNTER, 0, 1], [LINKS, -1, 0], [RECHTS, 1, 0]]) if (wieder('m' + b, st[b], dt) && !gehe(root, x, y) && y && root.id === 'panel') $('body').scrollTop += y * 130; if (root.id === 'panel') $('body').scrollTop += ry * 900 * dt; if (neu(A)) druecke(root); };
   let geh = [0, 0]; const dlg = !$('dlg').hidden;
-  if (dlg) { menue($('dlg')); if (neu(BB)) ($('dcard').querySelector('.poor') || $('dcard').querySelector('button'))?.click(); }
+  if (dlg) { menue($('dlg')); if (neu(BB)) ($('dcard').querySelector('[data-zu]') || $('dcard').querySelector('.poor') || $('dcard').querySelector('button'))?.click(); }
   else if (g.mode === 'title') menue($('title'));
   else if (ui.isOpen()) { menue($('panel')); if (neu(BB) || neu(START) || neu(VIEW)) ui.close(); else if (neu(LB)) ui.blaettern(-1); else if (neu(RB)) ui.blaettern(1); }
   else if (g.mode === 'play') {

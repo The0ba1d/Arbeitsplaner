@@ -6,6 +6,8 @@ import { gesperrt } from './grenze.js';
 import { play } from './audio.js';
 import { hooks, melde } from './game.js';
 import { tx } from './sprache.js';
+import { opt } from './opt.js';
+import { figur } from './figuren.js';
 
 export const PROTO = 5, MAX = 4;
 const PART = 200000, SILENCE = 20000; // Steam nimmt höchstens 1 MB je Paket
@@ -20,7 +22,7 @@ export class Net {
     if (this.host) { g.net = this; g.slot = 0; }
   }
   get ready() { return !!this.g; }
-  players() { const g = this.g; return g ? [{ slot: g.slot, name: this.tp.name, me: true }, ...g.peers.values()].sort((a, b) => a.slot - b.slot) : []; }
+  players() { const g = this.g; return g ? [{ slot: g.slot, name: this.tp.name, figur: g.figur, me: true }, ...g.peers.values()].sort((a, b) => a.slot - b.slot) : []; }
   peerOf(id) { for (const A of this.g.peers.values()) if (A.id === id) return A; return null; }
 
   // ---- Senden
@@ -35,7 +37,7 @@ export class Net {
   tick() {
     if (this.over) return; const n = performance.now(), g = this.g;
     if (!this.host && n - this.seen > (g ? SILENCE : 12000)) return this.end(g ? 'Die Verbindung zum Gastgeber ist abgerissen.' : 'Der Gastgeber antwortet nicht. Stimmt der Code, und ist seine Welt noch offen?');
-    if (!this.host && !g) { if (n > this.tH) { this.tH = n + 2000; this.post(this.tp.hostId, ['hi', PROTO, this.tp.name, this.nonce]); } return; }
+    if (!this.host && !g) { if (n > this.tH) { this.tH = n + 2000; this.post(this.tp.hostId, ['hi', PROTO, this.tp.name, this.nonce, opt.figur]); } return; }
     if (this.host) for (const A of [...g.peers.values()]) if (n - A.seen > SILENCE) this.drop(A, '{0} ist nicht mehr erreichbar');
     if (this.host && n > this.tW) { this.tW = n + 250; if (g.peers.size) this.event(this.world()); }
     if (n > this.tP) { this.tP = n + 80; if (this.host) { const l = [[0, ...this.where(g)]]; for (const A of g.peers.values()) l.push([A.slot, A.to.x, A.to.z, A.toYaw, A.vel.x, A.vel.z, VEHICLES.findIndex(v => v.id === A.vehicle), A.collecting ? 1 : 0, A.fill]); for (const A of g.peers.values()) this.quick(A.id, ['p', l.filter(e => e[0] !== A.slot)]); } else this.quick(this.tp.hostId, ['p', this.where(g)]); }
@@ -52,8 +54,8 @@ export class Net {
     const g = this.g; let A = this.peerOf(id);
     if (m[0] === 'hi') {
       if (A && A.nonce === m[3]) return; if (A) this.drop(A); if (m[1] !== PROTO) return this.post(id, ['no', 'Ihr habt verschiedene Versionen des Spiels. Bitte beide auf den neuesten Stand bringen.']);
-      let slot = 1; while (g.peers.has(slot)) slot++; if (slot >= MAX) return this.post(id, ['no', 'Diese Welt ist mit vier Ottern schon voll.']);
-      const snap = g.snapshot(slot); A = g.addPeer(slot, clean(m[2])); Object.assign(A, { id, nonce: m[3], q: [['snap', snap, this.roster()]], bag: {}, seen: performance.now() }); this.sendRoster(A); hooks.toast(tx('{0} ist da', A.name), tx('Ihr teilt euch Geldbeutel, Werkzeug und Bänder.')); this.h.changed(); return;
+      let slot = 1; while (g.peers.has(slot)) slot++; if (slot >= MAX) return this.post(id, ['no', 'Diese Welt ist mit vier Spielern schon voll.']);
+      const snap = g.snapshot(slot); A = g.addPeer(slot, clean(m[2]), figur(m[4])); Object.assign(A, { id, nonce: m[3], q: [['snap', snap, this.roster()]], bag: {}, seen: performance.now() }); this.sendRoster(A); hooks.toast(tx('{0} ist da', A.name), tx('Ihr teilt euch Geldbeutel, Werkzeug und Bänder.')); this.h.changed(); return;
     }
     if (!A) return; A.seen = performance.now();
     if (m[0] === 'bye') return this.drop(A);
@@ -61,7 +63,8 @@ export class Net {
     if (m[0] === 'c' && Array.isArray(m[1])) { g.actor = A; for (const c of m[1]) if (Array.isArray(c)) try { this.exec(A, c); } catch (e) { console.error('Koop-Befehl', e); } g.actor = null; this.tW = Math.min(this.tW, performance.now() + 40); hooks.refresh(); }
   }
   move(A, l) { if (!l.slice(0, 5).every(num)) return; A.to.set(l[0], 0, l[1]); A.toYaw = l[2]; A.vel.set(l[3], 0, l[4]); A.vehicle = VEHICLES[l[5]]?.id || null; A.collecting = !!l[6]; A.fill = Math.max(0, Math.min(1, +l[7] || 0)); }
-  roster() { return this.players().map(p => [p.slot, p.name]); }
+  roster() { return this.players().map(p => [p.slot, p.name, p.figur]); }
+  figurNeu() { if (this.host) this.sendRoster(); else this.cmd(['fig', this.g.figur]); this.h.changed(); }
   sendRoster(but) { const r = this.roster(); for (const A of this.g.peers.values()) if (A !== but) A.q.push(['who', r]); }
   spend(A, out) { const got = {}; for (const t in out) { const n = Math.min(Math.floor(+out[t]) || 0, own(A.bag, t) ? A.bag[t] : 0); if (n > 0) { got[t] = n; A.bag[t] -= n; if (!A.bag[t]) delete A.bag[t]; } } return got; }
   sell(A, out) { const g = this.g; let a = 0, n = 0; for (const [t, c] of Object.entries(this.spend(A, out))) { a += g.price(+t) * c; n += c; } g.earn(a); g.s.stat.sold += n; }
@@ -74,6 +77,7 @@ export class Net {
     else if (k === 'up') { if (UPGRADES.some(u => u.id === a[0] && (u.region || 0) <= g.s.tor)) g.buyUp(a[0]); }
     else if (k === 'tool') g.buyTool(a[0]);
     else if (k === 'veh') { if (VEHICLES.some(v => v.id === a[0])) g.buyVehicle(a[0]); }
+    else if (k === 'fig') { g.setFigur(figur(a[0]), A); this.sendRoster(); this.h.changed(); }
     else if (k === 'moon') g.windMoon();
     else if (k === 'find') { if (int(a[0], 0, FINDS.length - 1) && FINDS[a[0]].r <= g.s.tor) g.addFind(a[0], A.slot); }
     else if (k === 'rot') { if (!int(a[0], -999, 999) || !int(a[1], -999, 999)) return; const t = g.at(a[0], a[1]); if (t && t.kind !== 'ramp') g.setDir(t, (t.dir + 3) % 4); }
@@ -111,7 +115,7 @@ export class Net {
   hover() { const b = this.g.build; if (b?.b) this.g.buildHover(b.b); }
   setRoster(l) {
     const g = this.g, now = new Map(l.filter(e => e[0] !== g.slot)); for (const A of [...g.peers.values()]) if (!now.has(A.slot)) { hooks.toast(tx('{0} ist gegangen', A.name), ''); g.dropPeer(A.slot); }
-    const first = !this.met; this.met = true; for (const [slot, name] of now) if (!g.peers.has(slot)) { g.addPeer(slot, clean(name)); if (!first) hooks.toast(tx('{0} ist da', clean(name)), ''); } this.h.changed();
+    const first = !this.met; this.met = true; for (const [slot, name, fig] of now) if (!g.peers.has(slot)) { g.addPeer(slot, clean(name), figur(fig)); if (!first) hooks.toast(tx('{0} ist da', clean(name)), ''); } else g.setFigur(figur(fig), g.peers.get(slot)); this.h.changed();
   }
 
   // ---- Kommen und Gehen

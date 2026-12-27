@@ -1,4 +1,4 @@
-import { initRenderer, render, setQuality, quality, resize, scene } from './gfx.js';
+import { initRenderer, render, setQuality, quality, resize, scene, camera } from './gfx.js';
 import { buildTerrain, buildWater } from './welt.js';
 import { buildDecor } from './deko.js';
 import { Game, freshState, hooks } from './game.js';
@@ -35,12 +35,13 @@ async function boot() {
   try { initRenderer($('c'), start); } catch { $('play').textContent = tx('Dieses Gerät unterstützt kein WebGL 2'); return; }
   await tick();
   buildDecor(); await tick(); const terr = buildTerrain(); await tick(); buildWater();
-  fixed = new Set(scene.children); g = new Game(saved || freshState()); setQuality(start); await tick();
+  scene.add(camera); fixed = new Set(scene.children); g = new Game(saved || freshState()); setQuality(start); await tick();
   if (neu && saved?.sound === false) { opt.ton.alles = 0; merke(); } ui.initUI(g, terr, api); ui.buildThumbs(); audio.setTon(opt.ton); initPad(ui);
   Object.assign(hooks, { toast: ui.toast, float: ui.float, region: ui.regionTitle, refresh: ui.refresh, quest: q => { ruettle(0.4, 180); ui.toast(tx('Geschafft!'), q.reward ? tx('+{0} Taler', fmt(q.reward)) : q.t); const e = $('quest'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }, find: f => ui.toast(f.name, f.text, 'gold'), note: (slot, k, i) => { if (slot !== g.slot && g.net) ui.toast((k === 'tool' ? TOOLS : VEHICLES)[i].name, tx('{0} hat eingekauft.', (slot ? g.peers.get(slot)?.name : g.guest ? g.peers.get(0)?.name : '') || '')); }, cine: on => { if (on) { ui.close(); ruettle(0.7, 900); } $('lb').classList.toggle('on', on); $('hud').classList.toggle('off', on); } });
   input(); requestAnimationFrame(loop); await new Promise(r => setTimeout(r, 60));
   const b = $('play'); b.disabled = false; const beschrifte = () => { b.textContent = tx(saved ? 'Weiterspielen' : 'Spielen'); }; beschrifte(); if (pad.aktiv) b.focus(); b.onclick = () => begin(saved);
   let go = null; try { go = sessionStorage.getItem('ef-go'); sessionStorage.removeItem('ef-go'); } catch { /**/ } if (go && !frage) begin(saved);
+  $('wer').hidden = false; $('wer').onclick = () => ui.figuren(); ui.werbild();
   $('coop').hidden = false; $('coop').onclick = ui.coopMenu;
   $('lang').hidden = false; $('lang').onclick = () => { opt.lang = lang === 'de' ? 'en' : 'de'; merke(); ui.sprache(opt.lang); beschrifte(); }; frage?.(() => { frozen = true; location.reload(); });
   const msg = take('ef-msg'), jn = take('ef-join'); if (msg) ui.dialog(tx('Zurück am eigenen Strand'), msg, [[tx('Alles klar')]]);
