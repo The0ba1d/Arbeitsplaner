@@ -7,6 +7,7 @@ const APP_ID = require('./package.json').steamAppId, packed = path.join(__dirnam
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
 const steam = new Steam(APP_ID); let win = null, pending = lobbyFrom(process.argv);
 
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'Ebbe & Fund')); // Ordner heißt wie früher, sonst wären vorhandene Spielstände weg
 if (app.isPackaged && APP_ID !== 480) try { if (require('steamworks.js').restartAppIfNecessary(APP_ID)) app.exit(0); } catch { /* ohne Steam weiter */ }
 if (!app.requestSingleInstanceLock()) app.exit(0);
 protocol.registerSchemesAsPrivileged([{ scheme: 'spiel', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -22,7 +23,7 @@ function serve(req) {
   return new Response(data, { headers });
 }
 function open() {
-  win = new BrowserWindow({ width: 1440, height: 860, minWidth: 900, minHeight: 560, backgroundColor: '#3a8fa8', title: 'Ebbe & Fund', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false } });
+  win = new BrowserWindow({ width: 1440, height: 860, minWidth: 900, minHeight: 560, backgroundColor: '#3a8fa8', title: 'Reel in the Moon', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false } });
   win.removeMenu(); win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('spiel://app/')) e.preventDefault(); });
   win.webContents.on('did-start-navigation', e => { if (e.isMainFrame && !e.isSameDocument) steam.leave(); });
   win.webContents.on('before-input-event', (e, k) => { if (k.type === 'keyDown' && k.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); } });

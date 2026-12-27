@@ -23,7 +23,7 @@ Steam-Lobbys brauchen die Desktop-Version (Node.js 22 und ein laufender, angemel
 
 Im Spiel „Zusammen spielen“ wählen, Welt öffnen und Freunde über Steam oder mit dem Code einladen.
 
-**App-ID.** In `desktop/package.json` steht `steamAppId: 480`, Valves Test-App „Spacewar“. Damit lässt sich unter Steam-Freunden testen, Steam zeigt dabei „Spacewar“ an. Bei der Test-App muss der Freund das Spiel schon offen haben, wenn er die Einladung annimmt. Für die Veröffentlichung die eigene App-ID aus Steamworks eintragen, neu bauen und `desktop/fertig/…` als Depot hochladen (Startdatei `EbbeUndFund.exe`).
+**App-ID.** In `desktop/package.json` steht `steamAppId: 480`, Valves Test-App „Spacewar“. Damit lässt sich unter Steam-Freunden testen, Steam zeigt dabei „Spacewar“ an. Bei der Test-App muss der Freund das Spiel schon offen haben, wenn er die Einladung annimmt. Für die Veröffentlichung die eigene App-ID aus Steamworks eintragen, neu bauen und `desktop/fertig/…` als Depot hochladen (Startdatei `ReelInTheMoon.exe`).
 
 **Ohne Steam testen.** Zwei Fenster desselben Browsers mit `http://localhost:8000/#koop-test` öffnen, eins öffnet die Welt, das andere tritt mit dem Code bei.
 
