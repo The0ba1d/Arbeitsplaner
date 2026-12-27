@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { REGIONS } from './data.js';
 import { B, CELL, height, altHoehe, regionAt, randomSpot, SPOTS, FIND_POS, PLACES } from './world.js';
 import { baueWege, wege, wegNah } from './weg.js';
+import { baueGrenzen, teile, tore, wandNah, HOCH } from './grenze.js';
 import { clamp, lerp, smooth, fbm, noise, rng, TAU } from './util.js';
 import * as M from './models.js';
 import { U, scene, camera, clay, quality, sun, NOISE } from './gfx.js';
@@ -35,7 +36,7 @@ class Sorte {
   }
   fertig() {
     const D = M.decoGeo, mat = clay(this.wind, {}, true), netz = (g, schatten) => { const m = new THREE.InstancedMesh(g, mat, this.n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.n * 3), 3); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.visible = false; m.frustumCulled = false; m.matrixAutoUpdate = false; m.castShadow = schatten; m.receiveShadow = true; bestand.add(m); return m; };
-    const [nah, fern] = formen[this.name] ??= this.name === 'laterne' ? [M.lampGeo(), M.lampGeo()] : [D[this.name](1), D[this.name](0)]; nah.computeBoundingSphere(); this.gross = nah.boundingSphere.radius + nah.boundingSphere.center.length(); nah.computeBoundingBox(); this.hoch = nah.boundingBox.max.y;
+    const [nah, fern] = formen[this.name] ??= this.name === 'laterne' ? [M.lampGeo(), M.lampGeo()] : this.wand ? [2, 0].map(d => { const alt = M.detail(); M.detail(d); const g = M.wandGeo[this.wand](); M.detail(alt); return g; }) : [D[this.name](1), D[this.name](0)]; nah.computeBoundingSphere(); this.gross = nah.boundingSphere.radius + nah.boundingSphere.center.length(); nah.computeBoundingBox(); this.hoch = nah.boundingBox.max.y;
     this.nah = netz(nah, false); this.fern = netz(fern, false); if (this.schatten) { // eigener Schatten-Puffer: im Hauptbild leer, nur im Schattenbild gefüllt
       const m = this.dunkel = netz(fern, true); m.receiveShadow = false; m.zahl = 0; m.onBeforeShadow = () => { m.count = m.zahl; }; m.onAfterShadow = () => { m.count = 0; };
     }
@@ -157,8 +158,20 @@ export function buildDecor() {
   place('wreck', 4, 9, { s: [0.95, 1.5], solid: 4.2, tilt: 0.3, sink: 0.6, pad: 0.85, rund: 9, fein: 1.6 }); place('anchor', 4, 18, { s: [0.8, 1.7], tilt: 0.9, sink: 0.4, rund: 2.8 }); place('container', 4, 22, { clump: 2, s: [0.9, 1.15], solid: 2.6, tilt: 0.35, sink: 0.4, rund: 5, farben: ['#e88a5c', '#e88a5c', '#4fa39c', '#d9b04e', '#5b86b8'] }); place('barrel', 4, 90, { clump: 5, spread: 5, tilt: 0.5, rund: 2 }); place('rock', 4, 60, { s: [0.7, 2.2], rund: 3.2, neig: 0.8, farben: ['#aeb2bc'] }); place('fern', 4, 60, { clump: 4, s: [0.6, 1.1], sway: 0.05, rund: 2, farben: ['#c9b87a'] });
   place('shroom', 5, 85, { clump: 3, spread: 13, s: [0.7, 2.6], solid: 0.4, rund: 2.2 }); place('spire', 5, 70, { clump: 3, spread: 16, s: [0.8, 2.6], solid: 1.0, rund: 2.8 }); place('glowgrass', 5, 300, { clump: 9, s: [0.8, 1.7], sway: 0.05, rund: 1.6 }); place('rock', 5, 30, { s: [0.6, 1.6], rund: 3, neig: 0.8, farben: ['#a795dc'] });
   { const x = 192, z = -352, S = sorte('whale', { fein: 1.6 }); S.dazu(x, height(x, z) - 0.2, z, _q.setFromAxisAngle(_up, 0.7), 1.25, 1.25, 1.25, 1, 1, 1); for (const [a, b, c] of [[0, 0, 8], [6, 9, 8], [12, 18, 8], [-6, -10, 6]]) stempel(x + a, z + b, c); }
-  baueWege([...obstacles, ...KRAM.map(k => ({ x: k[0], z: k[1], r: k[2] }))]); laternen(sorte); bewuchs(sorte); for (const s of sorten) s.fertig(); bestand.neu = true; scene.add(bestand);
+  baueWege([...obstacles, ...KRAM.map(k => ({ x: k[0], z: k[1], r: k[2] }))]); baueGrenzen(wege, obstacles); waende(sorte); laternen(sorte); bewuchs(sorte); for (const s of sorten) s.fertig(); bestand.neu = true; scene.add(bestand);
   priele(); strudel();
+  for (const T of tore) for (let a = -6; a <= 6; a += 2) for (let b = -5; b <= 5; b += 2.5) clearDeco(T.x + T.nz * a + T.nx * b, T.z - T.nx * a + T.nz * b); // Durchfahrten freihalten
+}
+
+// Wandstücke auf den Gebietsgrenzen. Wo ein Band durch eine offene Grenze führt, bekommt die Wand eine Lücke
+function waende(sorte) {
+  const r = rng(717); for (const p of teile) {
+    if (p.tor >= 0) continue; const S = sorte('wand' + p.r, { wand: p.r, wind: p.r === 3 ? 0.022 : 0, fein: 0.75 }), s = regionAt(p.x + (p.z1 - p.z0), p.z - (p.x1 - p.x0)) === p.r ? 1 : -1, v = 0.93 + r() * 0.12, spiegel = r() < 0.5 && p.r !== 1 ? -1 : 1;
+    p.d = S.dazu(p.x, (height(p.x0, p.z0) + height(p.x1, p.z1)) / 2 - 0.1, p.z, _q.setFromAxisAngle(_up, Math.atan2((p.z1 - p.z0) * s, -(p.x1 - p.x0) * s) + (spiegel < 0 ? Math.PI : 0)), p.l / 2.2 * 1.02, 0.94 + r() * 0.12, 1, v, v, v); stempel(p.x, p.z, 2.6);
+  }
+}
+export function luecke(x, z, n) { // Band im Wandbereich gesetzt (n 1) oder abgebaut (n -1)
+  wandNah(x, z, 2.1, p => { if (p.tor >= 0) return false; p.luecke += n; const { f, i } = p.d, at = i * 16; p.M ||= f.M.slice(at, at + 16); if (p.luecke > 0) f.M.fill(0, at, at + 16); else f.M.set(p.M, at); bestand.neu = true; return false; });
 }
 
 // Vorherrschende Windrichtung, dreht sich langsam über die Karte
@@ -170,7 +183,7 @@ function hang(x, z, q, k = 1) { const e = 0.8, nx = height(x - e, z) - height(x 
 const KRAM = [[-26, -20, 3.6], [-31, -14, 3], [46, 14, 3.3], [-14, -140, 3.9], [38, -120, 3.4], [-34, -165, 4.1], [34, -14, 1.6], [38, -9, 1.6], [40.5, -3.5, 1.6], [-6, 34, 1.6], [0, 37, 1.6], [44, -20, 2], [48, -21.5, 2], [52, -23, 2]];
 function bewuchs(sorte) {
   const r = rng(2024), eimer = new Map(), E = 8; for (const o of obstacles) for (let i = Math.floor((o.x - o.r) / E); i <= Math.floor((o.x + o.r) / E); i++) for (let j = Math.floor((o.z - o.r) / E); j <= Math.floor((o.z + o.r) / E); j++) { const k = i * 4096 + j; if (!eimer.has(k)) eimer.set(k, []); eimer.get(k).push(o); }
-  const frei = (x, z, pad) => wegNah(x, z) < 0.5 - pad * 0.25 && !KRAM.some(o => (o[0] - x) ** 2 + (o[1] - z) ** 2 < o[2] ** 2) && !SPOTS.some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < (s.r + 0.4 + pad) ** 2) && !FIND_POS.some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < 4.8) && !eimer.get(Math.floor(x / E) * 4096 + Math.floor(z / E))?.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r * 0.8 + pad) ** 2);
+  const frei = (x, z, pad) => !wandNah(x, z, 1.3 + pad) && wegNah(x, z) < 0.5 - pad * 0.25 && !KRAM.some(o => (o[0] - x) ** 2 + (o[1] - z) ** 2 < o[2] ** 2) && !SPOTS.some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < (s.r + 0.4 + pad) ** 2) && !FIND_POS.some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < 4.8) && !eimer.get(Math.floor(x / E) * 4096 + Math.floor(z / E))?.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r * 0.8 + pad) ** 2);
   const linie = (x, z, f, w, s = 0) => smooth(w, w * 0.25, Math.abs(noise(x * f + s, z * f * 1.3 + s))), ruhe = (x, z, s = 0) => smooth(-0.25, 0.25, noise(x * 0.035 + 50 + s, z * 0.035 + s)); // 0 = Freifläche
   const tc = new THREE.Color();
   // dichte(x, z, y) von 0 bis 1 entscheidet je Punkt, gruppe streut mehrere Stücke um jeden Treffer

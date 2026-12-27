@@ -20,17 +20,17 @@ export const FULLMOON_COST = 6e10;
 // Fundstücke. region = Heimatgebiet, w = Häufigkeit, hp = Zähigkeit
 export const ITEMS = [
   { id: 'holz', name: 'Treibholz', region: 0, v: 1, hp: 1, w: 3 },
-  { id: 'muschel', name: 'Muschel', region: 0, v: 3, hp: 1.4, w: 2 },
+  { id: 'muschel', name: 'Muschel', viele: 'Muscheln', region: 0, v: 3, hp: 1.4, w: 2 },
   { id: 'glas', name: 'Seeglas', region: 1, v: 8, hp: 2.4, w: 3 },
   { id: 'bernstein', name: 'Bernstein', region: 1, v: 20, hp: 3.4, w: 1.6 },
   { id: 'koralle', name: 'Korallenbruch', region: 2, v: 55, hp: 6, w: 3 },
-  { id: 'perle', name: 'Riesenperle', region: 2, v: 150, hp: 9, w: 1.4 },
-  { id: 'kelp', name: 'Kelpknolle', region: 3, v: 360, hp: 15, w: 3 },
-  { id: 'ammonit', name: 'Ammonit', region: 3, v: 950, hp: 21, w: 1.5 },
-  { id: 'zahnrad', name: 'Messingrad', region: 4, v: 2500, hp: 36, w: 3 },
-  { id: 'truhe', name: 'Seemannstruhe', region: 4, v: 7000, hp: 52, w: 1.2 },
-  { id: 'kristall', name: 'Leuchtkristall', region: 5, v: 17000, hp: 85, w: 3 },
-  { id: 'mondstein', name: 'Mondstein', region: 5, v: 50000, hp: 130, w: 1.3 },
+  { id: 'perle', name: 'Riesenperle', viele: 'Riesenperlen', region: 2, v: 150, hp: 9, w: 1.4 },
+  { id: 'kelp', name: 'Kelpknolle', viele: 'Kelpknollen', region: 3, v: 360, hp: 15, w: 3 },
+  { id: 'ammonit', name: 'Ammonit', viele: 'Ammoniten', region: 3, v: 950, hp: 21, w: 1.5 },
+  { id: 'zahnrad', name: 'Messingrad', viele: 'Messingräder', region: 4, v: 2500, hp: 36, w: 3 },
+  { id: 'truhe', name: 'Seemannstruhe', viele: 'Seemannstruhen', region: 4, v: 7000, hp: 52, w: 1.2 },
+  { id: 'kristall', name: 'Leuchtkristall', viele: 'Leuchtkristalle', region: 5, v: 17000, hp: 85, w: 3 },
+  { id: 'mondstein', name: 'Mondstein', viele: 'Mondsteine', region: 5, v: 50000, hp: 130, w: 1.3 },
   { id: 'gold', name: 'Goldmuschel', region: -1, v: 0, hp: 0.5, w: 0 }, // nur bei Springflut
 ];
 export const IT = Object.fromEntries(ITEMS.map((d, i) => [d.id, i]));
@@ -105,24 +105,33 @@ export const FIND_BONUS = 0.04;
 // Koop: Mantelfarbe je Platz (Grundfarbe, Saum, Lichtkante)
 export const COATS = [['#ffc53d', '#f0a41f', '#ffd766'], ['#ff7a66', '#d9503f', '#ffa08f'], ['#35bdb0', '#1d8c89', '#74dccf'], ['#a78bea', '#7c5fc9', '#c9b6fa']];
 
+// Tore zwischen den Gebieten, Index ist das Gebiet dahinter. Geliefert wird Ware aus dem Gebiet davor
+export const TORE = [null,
+  { name: 'Fluttor', waren: { 0: 40, 1: 25 }, auf: 'Das Fluttor ist offen', sub: 'Die Wattwiesen gehören jetzt zu deinem Strand' },
+  { name: 'Dornenkorallen', waren: { 2: 200, 3: 100 }, auf: 'Die Dornen blühen auf', sub: 'Der Weg in den Korallengarten ist frei' },
+  { name: 'Kelpvorhang', waren: { 4: 800, 5: 350 }, auf: 'Der Vorhang geht auf', sub: 'Der Weg in den Kelpwald ist frei' },
+  { name: 'Schiffsrumpf', waren: { 6: 5000, 7: 2200 }, auf: 'Die Ankerkette ist gerissen', sub: 'Der Weg in den Wrackfriedhof ist frei' },
+  { name: 'Nebelwand', waren: { 8: 20000, 9: 8000 }, auf: 'Der Nebel weicht', sub: 'Der Weg in die Leuchttiefe ist frei' },
+];
+
 // Ziele. check(s, g) → [ist, soll]
 export const QUESTS = [
   { t: 'Sammle Treibholz und Muscheln', d: 'Lauf einfach darüber. Ole macht den Rest.', at: null, reward: 10, c: s => [s.stat.collected, 8] },
   { t: 'Verkaufe am Fischmarkt', d: 'Stell dich vor den Stand mit der gestreiften Markise.', at: 'markt', reward: 10, c: s => [s.stat.sold, 8] },
   { t: 'Kaufe den Strandrechen', d: 'In der Werkstatt unter „Werkzeuge“.', at: 'werkstatt', reward: 15, c: s => [s.tool, 1] },
   { t: 'Hol den Mond ein Stück näher', d: 'An der Mondwinde am Leuchtturm. Das Meer weicht zurück.', at: 'winde', reward: 60, c: s => [s.moon, 1] },
-  { t: 'Finde Seeglas in den Wattwiesen', d: 'Folge dem Strand nach Norden.', at: 'watt', reward: 120, c: s => [s.stat.byType[2] || 0, 15] },
+  { t: 'Öffne das Fluttor im Norden', d: 'Bring 40 Treibholz und 25 Muscheln zur Kiste am Tor.', at: 'tor', reward: 120, c: s => [s.tor, 1] },
   { t: 'Baue einen Trichter und ein Band', d: 'Führe das Band zu einer gelben Marktrampe und verkaufe so 20 Stücke.', at: 'rampe', reward: 200, c: s => [s.stat.beltSold, 20] },
   { t: 'Stelle einen Sammler auf eine Fundstelle', d: 'Die Strudel im Sand. Dort gräbt er dreimal so schnell.', at: 'spot', reward: 400, c: (s, g) => [g.countSpotCollectors(), 1] },
   { t: 'Setz dich ans Steuer', d: 'Kaufe ein Fahrzeug und steig mit F ein.', at: 'garage', reward: 300, c: (s, g) => [g.rides().length ? 1 : 0, 1] },
-  { t: 'Leg den Korallengarten frei', d: 'Der Mond will noch ein Stück gezogen werden.', at: 'winde', reward: 1500, c: s => [s.moon, 2] },
+  { t: 'Leg den Korallengarten frei', d: 'Zieh den Mond heran und liefere Seeglas und Bernstein ans Tor.', at: 'winde', reward: 1500, c: s => [s.tor, 2] },
   { t: 'Veredle 50 Stücke', d: 'Bau eine Waschanlage mitten in ein Band.', at: null, reward: 4000, c: s => [s.stat.refined, 50] },
   { t: 'Finde drei besondere Funde', d: 'Achte auf goldenes Glitzern im Sand.', at: null, reward: 5000, c: s => [s.finds.length, 3] },
-  { t: 'Leg den Kelpwald frei', d: 'Weiter westlich wird es grün.', at: 'winde', reward: 20000, c: s => [s.moon, 3] },
+  { t: 'Leg den Kelpwald frei', d: 'Der Kelpvorhang im Westen öffnet sich für Korallen und Perlen.', at: 'winde', reward: 20000, c: s => [s.tor, 3] },
   { t: 'Verdiene 2.000 Taler pro Sekunde', d: 'Mehr Sammler, mehr Veredelung, schnellere Bänder.', at: null, reward: 100000, c: (s, g) => [Math.floor(g.income()), 2000] },
-  { t: 'Leg den Wrackfriedhof frei', d: 'Weit im Norden ragen schon Masten aus dem Wasser.', at: 'winde', reward: 6e5, c: s => [s.moon, 4] },
+  { t: 'Leg den Wrackfriedhof frei', d: 'Hinter dem alten Schiffsrumpf ragen schon Masten auf.', at: 'winde', reward: 6e5, c: s => [s.tor, 4] },
   { t: 'Steig in den Krabbler', d: 'Man gewöhnt sich an das Klappern.', at: 'garage', reward: 1.5e6, c: (s, g) => [g.rides().includes('krabbler') ? 1 : 0, 1] },
-  { t: 'Leg die Leuchttiefe frei', d: 'Der letzte Vorhang des Meeres.', at: 'winde', reward: 5e7, c: s => [s.moon, 5] },
+  { t: 'Leg die Leuchttiefe frei', d: 'Der letzte Vorhang des Meeres ist aus Nebel.', at: 'winde', reward: 5e7, c: s => [s.tor, 5] },
   { t: 'Finde alle 18 besonderen Funde', d: 'Das Fundbuch zeigt, wo noch etwas fehlt.', at: null, reward: 1e9, c: s => [s.finds.length, 18] },
   { t: 'Bring den Großen Vollmond', d: 'Alles beginnt von vorn, nur schöner.', at: 'winde', reward: 0, c: s => [s.pearls, 1] },
 ];

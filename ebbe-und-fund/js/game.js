@@ -1,12 +1,14 @@
 // Spiellogik und alles, was sich in der Welt bewegt.
 import * as THREE from 'three';
-import { REGIONS, ITEMS, GOLD, TOOLS, VEHICLES, UPGRADES, BUILD, BD, COLLECTOR_RATE, SPOT_BONUS, FINDS, FIND_BONUS, QUESTS, FULLMOON_COST, COATS, fmt } from './data.js';
+import { REGIONS, ITEMS, GOLD, TOOLS, VEHICLES, UPGRADES, BUILD, BD, COLLECTOR_RATE, SPOT_BONUS, FINDS, FIND_BONUS, QUESTS, TORE, FULLMOON_COST, COATS, fmt } from './data.js';
 import { height, regionAt, randomSpot, SPOTS, FIND_POS, spotAt, PLACES, CELL, B } from './world.js';
 import { clamp, lerp, smooth, damp, angDamp, ease, TAU } from './util.js';
 import * as M from './models.js';
 import { scene, camera, clay, U, setDay, quality, finalPass } from './gfx.js';
 import { tickSky, moon, water } from './welt.js';
-import { obstacles, clearDeco } from './deko.js';
+import { obstacles, clearDeco, luecke } from './deko.js';
+import { gesperrt, wandStoss, baubar, TOR } from './grenze.js';
+import { Tore } from './tor.js';
 import { play } from './audio.js';
 import { animOle, tiere } from './leben.js';
 
@@ -17,7 +19,7 @@ const DX = [0, 1, 0, -1], DZ = [1, 0, -1, 0], key = (cx, cz) => (cx + 1000) * 40
 const SP = 0.4, LEER = new THREE.BufferGeometry(), baue = o => o.traverse(m => { if (m.userData.f) m.geometry = m.userData.f(); });
 
 export function freshState() {
-  return { v: 1, money: 0, total: 0, allTime: 0, tool: 0, up: {}, vehicles: [], moon: 0, pearls: 0, finds: [], bag: {}, quest: 0, questDone: 0, orte: [0], stat: { collected: 0, sold: 0, beltSold: 0, refined: 0, byType: {} }, tiles: [], pos: [4, 8], day: 0.05, last: 0, beltIncome: 0, sound: true, quality: -1, playtime: 0 };
+  return { v: 1, money: 0, total: 0, allTime: 0, tool: 0, up: {}, vehicles: [], moon: 0, tor: 0, lager: {}, pearls: 0, finds: [], bag: {}, quest: 0, questDone: 0, orte: [0], stat: { collected: 0, sold: 0, beltSold: 0, refined: 0, byType: {} }, tiles: [], pos: [4, 8], day: 0.05, last: 0, beltIncome: 0, sound: true, quality: -1, playtime: 0 };
 }
 const pack = i => [i.t, i.m, i.f, i.n, +i.p.toFixed(2), i.from], unpack = a => ({ t: a[0], m: a[1], f: a[2], n: a[3], p: a[4], from: a[5] });
 const packItem = i => i.on ? [i.t, i.r, i.x, i.z] : [i.t, i.r];
@@ -31,11 +33,11 @@ export class Game {
     this.cam = { yaw: 0, pitch: 0.72, dist: 40, look: v3(), pos: v3(), shake: 0 }; this.mode = 'title'; this.level = REGIONS[s.moon].level; U.level.value = this.level;
     this.moonT = s.moon; this.inc = { acc: 0, belt: 0, ema: 0, bema: s.beltIncome || 0, t: 0 }; this.fly = []; this.puffs = []; this.region = -1; this.bagN = 0; for (const k in s.bag) this.bagN += s.bag[k];
     this.surge = { next: 200, t: 0 }; this.build = null; this.moving = 0; this.collecting = 0; this.idle = 0; this.tint = new THREE.Color('#fff');
-    this.initMeshes(); this.initItems(); this.initTiles(); this.initPlayer(); this.initProps(); this.initAmbient(); this.calc();
+    this.initMeshes(); this.initItems(); this.initTiles(); this.initPlayer(); this.initProps(); this.initAmbient(); this.tore = new Tore(s.tor); this.calc();
     s.tiles.forEach((d, i) => { const t = this.place(BUILD[d[0]].id, d[1], d[2], d[3], true, d[4]), L = snap?.lanes[i]; if (t && L) { t.items = L[0].map(unpack); if (t.side) t.side = (L[1] || []).map(unpack); } else if (!t && !snap) { const c = this.buildCost(BUILD[d[0]].id); s.money += c; this.zurueck = (this.zurueck || 0) + c; } }); this.snap = null; // was nicht mehr passt, wird erstattet
     this.home = this.pos.clone(); this.pos.set(-37, 0, 37); this.yaw = 2.5; this.pos.y = height(this.pos.x, this.pos.z);
   }
-  enter() { if (height(this.home.x, this.home.z) < this.level + 0.1) this.home.set(4, 0, 8); if (this.zurueck) { hooks.toast('Die Welt ist zusammengewachsen', 'Bauteile, die nicht mehr passen, sind erstattet: +' + fmt(this.zurueck) + ' Taler.'); this.zurueck = 0; } this.pos.copy(this.home); this.pos.y = height(this.pos.x, this.pos.z); this.yaw = 0; this.mode = 'play'; this.camSnap = 0.01; this.beltDirty = true; }
+  enter() { if (height(this.home.x, this.home.z) < this.level + 0.1 || gesperrt(this.home.x, this.home.z, this.s.tor)) this.home.set(4, 0, 8); if (this.zurueck) { hooks.toast('Die Welt ist zusammengewachsen', 'Bauteile, die nicht mehr passen, sind erstattet: +' + fmt(this.zurueck) + ' Taler.'); this.zurueck = 0; } this.pos.copy(this.home); this.pos.y = height(this.pos.x, this.pos.z); this.yaw = 0; this.mode = 'play'; this.camSnap = 0.01; this.beltDirty = true; }
   // ---- Werte
   up(id) { return UP[id].eff(this.s.up[id] || 0); }
   upCost(id) { const u = UP[id]; return Math.ceil(u.base * Math.pow(u.mul, this.s.up[id] || 0)); }
@@ -44,7 +46,7 @@ export class Game {
     for (const id of this.s.vehicles) cap += VD[id].cap; // Ladefläche zählt immer mit
     this.v = { cap: Math.floor(cap), radius: T.radius * this.up('weite') * (v ? v.radius : 1), power: T.power * this.up('kraft') * (v ? v.power : 1), speed: 8.4 * this.up('stiefel') * (v ? v.speed : 1), price: this.up('handel') * (1 + this.s.finds.length * FIND_BONUS) * (1 + this.s.pearls * 0.5), belt: 1.15 * this.up('band'), coll: COLLECTOR_RATE * this.up('sammler') };
   }
-  itemValue(t) { if (t !== GOLD) return ITEMS[t].v; const k = this.s.moon * 2; return (ITEMS[k].v + ITEMS[k + 1].v) * 4; }
+  itemValue(t) { if (t !== GOLD) return ITEMS[t].v; const k = this.s.tor * 2; return (ITEMS[k].v + ITEMS[k + 1].v) * 4; }
   price(t) { return this.itemValue(t) * this.v.price; }
   income() { return this.inc.ema; }
   rides() { return [this, ...this.peers.values()].map(a => a.vehicle).filter(Boolean); }
@@ -60,14 +62,27 @@ export class Game {
   // ---- Mond
   moonCost() { return this.s.moon < 5 ? REGIONS[this.s.moon + 1].cost : FULLMOON_COST; }
   windMoon() {
-    if (this.mode !== 'play' || this.s.moon >= 5) return false; if (this.guest) return this.ask(this.moonCost(), 'moon'); if (!this.pay(this.moonCost())) return false;
+    if (this.mode !== 'play' || this.s.moon >= 5) return false; if (this.s.moon > this.s.tor) { this.erstTor(); return false; } if (this.guest) return this.ask(this.moonCost(), 'moon'); if (!this.pay(this.moonCost())) return false;
     const n = this.items.length; this.s.moon++; this.mute = true; this.fillRegion(this.s.moon); this.mute = false; this.emit('m', this.s.moon, this.items.slice(n).map(packItem)); this.startCine(); return true;
   }
   startCine() {
     const R = REGIONS[this.s.moon]; this.setBuild(null); this.mode = 'cine'; this.cine = { t: 0, from: this.level, to: R.level, r: this.s.moon, p0: camera.position.clone(), l0: this.cam.look.clone() }; play.moon(); hooks.cine(true);
   }
+  // ---- Tore: Der Mond legt ein Gebiet trocken, das Tor dorthin öffnet sich erst für Ware aus dem Gebiet davor
+  erstTor() { const T = TORE[this.s.moon]; if (!this.actor) play.no(); hooks.toast('Erst das Tor, dann der Mond', T.name + ': Es fehlen noch ' + this.fehltText() + '.'); }
+  bedarf(r = this.s.tor + 1) { return r <= 5 && r > this.s.tor && r <= this.s.moon ? TORE[r].waren : null; } // was das nächste Tor gerade annimmt
+  fehlt(t) { const b = this.bedarf(); return b?.[t] ? Math.max(0, b[t] - (this.s.lager[t] || 0)) : 0; }
+  fehltText() { return Object.keys(this.bedarf() || {}).filter(t => this.fehlt(t)).map(t => fmt(this.fehlt(t)) + ' ' + (this.fehlt(t) !== 1 && ITEMS[t].viele || ITEMS[t].name)).join(' und '); }
+  liefere(t, n) { const m = Math.min(n, this.fehlt(t)); if (m > 0) this.s.lager[t] = (this.s.lager[t] || 0) + m; return m; }
+  oeffne() { // nur beim Gastgeber
+    const r = this.s.tor + 1; this.s.tor = r; this.s.lager = {}; this.calc(); this.emit('o', r); this.startTor(r);
+  }
+  startTor(r) { this.setBuild(null); const T = TOR[r], v = 24, q = this.freieSeite(T); this.mode = 'cine'; this.vel.set(0, 0, 0); this.cine = { tor: r, t: 0, T, p0: camera.position.clone(), l0: this.cam.look.clone(), a: v3(T.x - T.nx * v + T.nz * q * 13, T.y + 11, T.z - T.nz * v - T.nx * q * 13), b: v3(T.x - T.nx * 15 + T.nz * q * 3, T.y + 6.5, T.z - T.nz * 15 - T.nx * q * 3) }; play.moon(); hooks.cine(true); }
+  freieSeite(T) { // Kamera auf die Seite, auf der weniger im Bild steht
+    const w = s => obstacles.reduce((a, o) => { const v = -((o.x - T.x) * T.nx + (o.z - T.z) * T.nz), q = ((o.x - T.x) * T.nz - (o.z - T.z) * T.nx) * s; return a + (o.r > 0.9 && v > 1 && v < 28 && q > -4 && q < 16 ? o.r : 0); }, 0) + ((T.kiste[0] * CELL - T.x) * T.nz - (T.kiste[1] * CELL - T.z) * T.nx > 0 ? s : -s) * 0.1; return w(1) < w(-1) ? 1 : -1;
+  }
   fullMoon() {
-    if (this.net || this.s.moon < 5 || !this.pay(FULLMOON_COST)) return null; const o = this.s, n = freshState();
+    if (this.net || this.s.moon < 5 || this.s.tor < 5 || !this.pay(FULLMOON_COST)) return null; const o = this.s, n = freshState();
     Object.assign(n, { pearls: o.pearls + 1, finds: o.finds, allTime: o.allTime, sound: o.sound, quality: o.quality, playtime: o.playtime, quest: Math.min(o.quest, QUESTS.length), day: 0.6 }); if (o.quest >= QUESTS.length - 1) n.quest = QUESTS.length; return n;
   }
 
@@ -96,7 +111,7 @@ export class Game {
     let cx, cz, k = 0;
     for (let i = 0; i < n; i++) { const t = Math.random() * tot < ITEMS[a].w ? a : a + 1, it = { t, r, x: 0, y: 0, z: 0, hp: 1, yaw: 0, born: 0, wob: 0, on: false, id: this.items.length }; this.items.push(it); if (k-- > 0) { const x = cx + (Math.random() - 0.5) * 11, z = cz + (Math.random() - 0.5) * 11; if (this.okSpot(x, z, r)) { this.spawn(it, x, z); continue; } } this.spawn(it); if (it.on) { cx = it.x; cz = it.z; k = 2 + Math.random() * 5; } }
   }
-  gebiet(x, z) { return Math.min(regionAt(x, z), this.s.moon); } // an den Grenzen liegt schon etwas vom nächsten Gebiet frei, seine Ware gibt es erst mit dem Mond
+  gebiet(x, z) { return Math.min(regionAt(x, z), this.s.tor); }
   okSpot(x, z, r) { return regionAt(x, z) === r && height(x, z) > REGIONS[this.s.moon].level + 0.3 && !obstacles.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 0.4) ** 2) && !this.tileAt?.(x, z); }
   spawn(it, x, z) {
     if (x === undefined) for (let n = 0; n < 8; n++) { const p = randomSpot(it.r, Math.random, REGIONS[this.s.moon].level + 0.35); if (p && this.okSpot(p[0], p[1], it.r)) { [x, z] = p; break; } }
@@ -110,7 +125,7 @@ export class Game {
   unlist(it) { it.on = false; this.grid.get(it.k)?.delete(it); }
   collectAt(x, z, r, power, dt) {
     const full = this.bagN + this.pend.size >= this.v.cap; let hit = 0; const c = Math.ceil(r / 6);
-    for (let a = -c; a <= c; a++) for (let b = -c; b <= c; b++) { const S = this.grid.get(this.gk(x + a * 6, z + b * 6)); if (!S) continue; for (const it of S) { const d2 = (it.x - x) ** 2 + (it.z - z) ** 2; if (d2 > r * r) continue; hit++; if (full && it.t !== GOLD) continue; it.hp -= power * dt; it.wob = 1; if (it.hp <= 0) this.take(it); } }
+    for (let a = -c; a <= c; a++) for (let b = -c; b <= c; b++) { const S = this.grid.get(this.gk(x + a * 6, z + b * 6)); if (!S) continue; for (const it of S) { const d2 = (it.x - x) ** 2 + (it.z - z) ** 2; if (d2 > r * r || it.r > this.s.tor) continue; hit++; if (full && it.t !== GOLD) continue; it.hp -= power * dt; it.wob = 1; if (it.hp <= 0) this.take(it); } }
     if (full && hit && this.time > (this.fullT || 0)) { this.fullT = this.time + 6; hooks.float('Rucksack voll', this.pos.x, this.pos.y + 3.4, this.pos.z, 'full'); play.no(); }
     return hit;
   }
@@ -132,22 +147,23 @@ export class Game {
   initTiles() {
     this.tiles = new Map(); this.list = []; this.count = {}; this.beltDirty = true; this.mach = new THREE.Group(); scene.add(this.mach); this.mg = {}; this.ramps = [];
     for (const cx of [3, 5, 7, 9, 11]) { const cz = -10, x = cx * CELL, z = cz * CELL, m = new THREE.Mesh(M.rampGeo(), clay()); m.position.set(x, height(x, z), z); m.rotation.y = Math.PI; m.castShadow = m.receiveShadow = true; scene.add(m); const t = this.mkTile('ramp', cx, cz, 0); t.obj = m; this.tiles.set(key(cx, cz), t); this.ramps.push(t); }
+    this.kisten = TOR.filter(Boolean).map(T => { const t = this.mkTile('ramp', ...T.kiste, 0); t.tor = T.r; this.tiles.set(key(t.cx, t.cz), t); clearDeco(t.x, t.z); for (const [a, b] of DX.map((d, i) => [d, DZ[i]])) clearDeco(t.x + a * 1.6, t.z + b * 1.6); return t; });
   }
   mkTile(kind, cx, cz, dir) { const x = cx * CELL, z = cz * CELL, h = CELL / 2; return { kind, cx, cz, dir, x, z, y: height(x, z), he: [0, 1, 2, 3].map(d => height(x + DX[d] * h, z + DZ[d] * h)), items: [], side: kind === 'cross' ? [] : null, t: 0, rr: 0, kick: 0, buf: null }; }
   lane(n, d) { return n.side && d % 2 ? n.side : n.items; } // Kreuzungen haben eine Spur je Achse
   at(cx, cz) { return this.tiles.get(key(cx, cz)); }
   tileAt(x, z) { return this.tiles?.get(key(Math.round(x / CELL), Math.round(z / CELL))); }
   buildCost(id) { const b = BD[id]; return Math.ceil(b.cost * Math.pow(b.mul, this.count[id] || 0)); }
-  canPlace(cx, cz) { const x = cx * CELL, z = cz * CELL; if (x < B.x0 + 4 || x > B.x1 - 4 || z < B.z0 + 4 || z > B.z1 - 4) return false; if (this.tiles.has(key(cx, cz))) return false; if (height(x, z) < REGIONS[this.s.moon].level + 0.1) return false; return !obstacles.some(o => o.r > 0.9 && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 0.7) ** 2); }
+  canPlace(cx, cz) { const x = cx * CELL, z = cz * CELL; if (x < B.x0 + 4 || x > B.x1 - 4 || z < B.z0 + 4 || z > B.z1 - 4) return false; if (this.tiles.has(key(cx, cz)) || !baubar(x, z, this.s.tor)) return false; if (height(x, z) < REGIONS[this.s.moon].level + 0.1) return false; return !obstacles.some(o => o.r > 0.9 && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 0.7) ** 2); }
   place(id, cx, cz, dir, free, buf) {
     if (this.guest ? this.tiles.has(key(cx, cz)) : !this.canPlace(cx, cz)) return null; if (!free && !this.pay(this.buildCost(id))) return null;
-    const t = this.mkTile(id, cx, cz, dir); if (id === 'hopper') t.buf = buf || {}; if (id === 'collector') t.spot = spotAt(t.x, t.z); this.count[id] = (this.count[id] || 0) + 1; this.tiles.set(key(cx, cz), t); this.list.push(t); clearDeco(t.x, t.z);
+    const t = this.mkTile(id, cx, cz, dir); if (id === 'hopper') t.buf = buf || {}; if (id === 'collector') t.spot = spotAt(t.x, t.z); this.count[id] = (this.count[id] || 0) + 1; this.tiles.set(key(cx, cz), t); this.list.push(t); clearDeco(t.x, t.z); luecke(t.x, t.z, 1);
     for (const it of [...(this.grid.get(this.gk(t.x, t.z)) || [])]) if (Math.abs(it.x - t.x) < 1.3 && Math.abs(it.z - t.z) < 1.3) { this.unlist(it); if (it.t !== GOLD && !this.guest) this.dead.push([this.time + 3, it]); }
     if (id !== 'belt') { this.mg[id] ||= [M.machineGeo[id](), M.machineMove[id]?.()]; const g = new THREE.Group(), a = new THREE.Mesh(this.mg[id][0], clay(0, id === 'hopper' ? { side: THREE.DoubleSide } : {})); a.castShadow = a.receiveShadow = true; g.add(a); if (this.mg[id][1]) { const b = new THREE.Mesh(this.mg[id][1], clay()); b.castShadow = true; g.add(b); t.mv = b; if (id === 'washer' || id === 'polisher') b.position.y = id === 'washer' ? 1.25 : 1.55; if (id === 'packer') b.position.y = 1.8; if (id === 'washer') b.rotation.z = Math.PI / 2; } const zr = M.machineGear[id]; if (zr) { const c = t.zr = new THREE.Mesh(this.mg.zr ||= M.gearGeo(), clay()); c.castShadow = true; c.position.set(zr[0], zr[1], zr[2]); c.scale.setScalar(zr[3]); g.add(c); } g.position.set(t.x, t.y, t.z); g.rotation.y = Math.atan2(DX[dir], DZ[dir]); this.mach.add(g); t.obj = g; t.born = free ? -9 : this.time; }
     this.beltDirty = true; this.emit('p', BUILD.indexOf(BD[id]), cx, cz, dir); return t;
   }
   remove(cx, cz) {
-    const k = key(cx, cz), t = this.tiles.get(k); if (!t || t.kind === 'ramp') return false; this.tiles.delete(k); this.list.splice(this.list.indexOf(t), 1); this.count[t.kind]--; this.emit('r', cx, cz); if (!this.guest) this.s.money += this.buildCost(t.kind); if (t.obj) this.mach.remove(t.obj);
+    const k = key(cx, cz), t = this.tiles.get(k); if (!t || t.kind === 'ramp') return false; this.tiles.delete(k); this.list.splice(this.list.indexOf(t), 1); luecke(t.x, t.z, -1); this.count[t.kind]--; this.emit('r', cx, cz); if (!this.guest) this.s.money += this.buildCost(t.kind); if (t.obj) this.mach.remove(t.obj);
     if (t.buf && !this.guest) { if (this.actor) this.net.give(this.actor, t.buf); else for (const i in t.buf) this.addBag(+i, t.buf[i]); } this.beltDirty = true; this.puff(t.x, t.y + 0.6, t.z, 5, '#fff4dc', 1); return true;
   }
   setDir(t, d) { if (t.dir !== d) this.emit('d', t.cx, t.cz, d); t.dir = d; if (t.obj) t.obj.rotation.y = Math.atan2(DX[d], DZ[d]); this.beltDirty = true; }
@@ -172,7 +188,9 @@ export class Game {
         if (i === 0 && it.p >= 1) { const d = this.exitDir(t, it), n = this.nb(t, d); if (this.accepts(n, d) && this.room(n, d)) { L.shift(); i--; if (n.kind === 'ramp' || n.kind === 'balloon') this.sellBelt(it, n); else { it.p = 0; it.from = d; it.out = undefined; this.lane(n, d).push(it); } } }
       }
   }
-  sellBelt(it, n) { const a = this.price(it.t) * it.m * it.n * (n.kind === 'balloon' ? BD.balloon.pay : 1); this.earn(a, true); this.s.stat.beltSold += it.n; this.s.stat.sold += it.n; n.kick = 1; n.sum = (n.sum || 0) + a; if (this.time > (n.ft || 0) && this.pos.distanceTo(_p.set(n.x, n.y, n.z)) < 70) { n.ft = this.time + 0.9; hooks.float('+' + fmt(n.sum), n.x, n.y + 2.2, n.z); n.sum = 0; this.puff(n.x, n.y + 1, n.z, 2, '#ffcf4a', 1.1); } }
+  sellBelt(it, n) {
+    if (n.tor && n.tor === this.s.tor + 1) { const f = this.fehlt(it.t); if (f > 0) { n.kick = 1; this.puff(n.x, n.y + 1.4, n.z, 2, '#8ff0dc', 1.1); if (!this.guest) this.liefere(it.t, it.n); if (it.n <= f) return; it.n -= f; } }
+    const a = this.price(it.t) * it.m * it.n * (n.kind === 'balloon' || n.tor ? BD.balloon.pay : 1); this.earn(a, true); this.s.stat.beltSold += it.n; this.s.stat.sold += it.n; n.kick = 1; n.sum = (n.sum || 0) + a; if (this.time > (n.ft || 0) && this.pos.distanceTo(_p.set(n.x, n.y, n.z)) < 70) { n.ft = this.time + 0.9; hooks.float('+' + fmt(n.sum), n.x, n.y + 2.2, n.z); n.sum = 0; this.puff(n.x, n.y + 1, n.z, 2, '#ffcf4a', 1.1); } }
   countSpotCollectors() { return this.list.filter(t => t.spot).length; }
   crossFeeds(n, q) { for (let i = 0; i < 40 && n && n.kind === 'cross'; i++) n = this.nb(n, (q + 2) % 4); return !!n && n.kind !== 'ramp' && n.kind !== 'balloon' && (n.kind === 'splitter' || n.dir === q); }
   canCross(l, i) { const c = l[i], t = this.tiles.get(key(c[0], c[1])); return i > 0 && i < l.length - 1 && l[i - 1][2] === c[2] && !!t && t.kind === 'belt' && !t.curve && (t.dir + c[2]) % 2 === 1; }
@@ -222,7 +240,7 @@ export class Game {
     const put = (cx, cz, d, ok) => { const x = cx * CELL, z = cz * CELL, h = CELL / 2, he = [0, 1, 2, 3].map(q => height(x + DX[q] * h, z + DZ[q] * h)), X = (d + 1) % 4; _m.set(DX[X], 0, DX[d], x, (he[X] - he[(X + 2) % 4]) / CELL, 1, (he[d] - he[(d + 2) % 4]) / CELL, height(x, z) + 0.25, DZ[X], 0, DZ[d], z, 0, 0, 0, 1); if (g.count < 700) { g.setMatrixAt(g.count, _m); g.setColorAt(g.count++, _col.set(ok === 2 ? '#5aa9e6' : ok ? '#2fc49a' : '#f0564a')); } };
     if (b.kind === 'remove') { const l = b.a ? this.path(b.a, cell) : [[...cell, 0]]; for (const c of l) { const t = this.tiles.get(key(c[0], c[1])); put(c[0], c[1], 0, t && t.kind !== 'ramp' ? 0 : 2); } b.info = 'Abreißen, volle Erstattung'; }
     else if (b.kind === 'belt') { const l = this.path(b.a || cell, cell); let n = 0, bad = 0, x = 0; l.forEach((c, i) => { const t = this.tiles.get(key(c[0], c[1])), ok = this.canPlace(c[0], c[1]); if (ok) n++; else if (this.canCross(l, i)) x++; else if (!t) bad++; put(c[0], c[1], c[2], t ? 2 : ok); }); const cost = n * BD.belt.cost + x * BD.cross.cost; b.info = n + (n === 1 ? ' Feld, ' : ' Felder, ') + fmt(cost) + ' Taler' + (x ? ', ' + x + (x === 1 ? ' Kreuzung' : ' Kreuzungen') : '') + (bad ? ', ' + bad + ' blockiert' : ''); b.bad = cost > this.s.money; }
-    else { const ok = this.canPlace(...cell), c = this.buildCost(b.kind), sp = b.kind === 'collector' && spotAt(cell[0] * CELL, cell[1] * CELL); put(cell[0], cell[1], b.dir, ok && this.s.money >= c); this.ghostM.visible = true; this.ghostM.position.set(cell[0] * CELL, height(cell[0] * CELL, cell[1] * CELL), cell[1] * CELL); this.ghostM.rotation.y = Math.atan2(DX[b.dir], DZ[b.dir]); b.info = fmt(c) + ' Taler' + (sp ? ', Fundstelle: dreifaches Tempo' : '') + (!ok ? ', hier nicht möglich' : ''); b.bad = !ok || this.s.money < c; const t = this.tiles.get(key(...cell)); if (t) { b.bad = false; b.info = t.kind === 'ramp' ? 'Marktrampe: Bänder hierher führen' : BD[t.kind].name + ' steht hier, Drehen ändert die Richtung'; } }
+    else { const ok = this.canPlace(...cell), c = this.buildCost(b.kind), sp = b.kind === 'collector' && spotAt(cell[0] * CELL, cell[1] * CELL); put(cell[0], cell[1], b.dir, ok && this.s.money >= c); this.ghostM.visible = true; this.ghostM.position.set(cell[0] * CELL, height(cell[0] * CELL, cell[1] * CELL), cell[1] * CELL); this.ghostM.rotation.y = Math.atan2(DX[b.dir], DZ[b.dir]); b.info = fmt(c) + ' Taler' + (sp ? ', Fundstelle: dreifaches Tempo' : '') + (!ok ? ', hier nicht möglich' : ''); b.bad = !ok || this.s.money < c; const t = this.tiles.get(key(...cell)); if (t) { b.bad = false; b.info = t.tor ? 'Annahmekiste am Tor: Bänder hierher führen' : t.kind === 'ramp' ? 'Marktrampe: Bänder hierher führen' : BD[t.kind].name + ' steht hier, Drehen ändert die Richtung'; } }
     g.instanceMatrix.needsUpdate = true; if (g.instanceColor) g.instanceColor.needsUpdate = true;
   }
   buildDown(cell) { if (this.build) { this.build.a = cell; this.buildHover(cell); } }
@@ -268,13 +286,14 @@ export class Game {
   }
   dropAvatar(A) { scene.remove(A.pl); for (const k in A.vg) scene.remove(A.vg[k]); }
   setTool(only) { for (const A of only ? [only] : [this, ...this.peers.values()]) { A.toolM?.removeFromParent(); const g = M.toolGeo[this.s.tool](); A.toolM = null; if (g) { A.toolM = new THREE.Mesh(g, clay()); A.toolM.castShadow = true; A.toolM.userData.f = M.toolGeo[this.s.tool]; A.toolM.position.set(0, -0.36, 0.05); A.o.er.add(A.toolM); } } }
-  groundY(x, z, veh) { const h = height(x, z); if (veh && VD[veh].hover) return Math.max(h, this.level) + 0.25; const t = this.tileAt(x, z); return t && (!veh || veh === 'wagen') ? h + (t.kind === 'belt' || t.kind === 'cross' ? 0.62 : 0.8) : h; }
-  blocked(x, z) { const hv = this.vehicle && VD[this.vehicle].hover; if (x < B.x0 + 6 || x > B.x1 - 6 || z < B.z0 + 6 || z > B.z1 - 6) return 1; const h = height(x, z); if (!hv && h < this.level - 0.75 && h < height(this.pos.x, this.pos.z) + 0.02) return 2; const r = this.vehicle && this.vehicle !== 'wagen' ? 1.3 : 0.55; for (const o of obstacles) if (o.r > 0 && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2 && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.x - this.pos.x) ** 2 + (o.z - this.pos.z) ** 2) return 1; const t = this.tileAt(x, z), t0 = this.tileAt(this.pos.x, this.pos.z); if (t && t !== t0 && t.kind !== 'belt' && t.kind !== 'ramp' && t.kind !== 'hopper' && t.kind !== 'cross' && this.vehicle !== 'krabbler') return 1; return 0; }
+  groundY(x, z, veh) { const h = height(x, z); if (veh && VD[veh].hover) return Math.max(h, this.level) + 0.25; const b = this.tore?.boden(x, z) ?? -1e9; if (b > h) return b; const t = this.tileAt(x, z); return t && !t.tor && (!veh || veh === 'wagen') ? h + (t.kind === 'belt' || t.kind === 'cross' ? 0.62 : 0.8) : h; }
+  blocked(x, z) { const hv = this.vehicle && VD[this.vehicle].hover; if (x < B.x0 + 6 || x > B.x1 - 6 || z < B.z0 + 6 || z > B.z1 - 6) return 1; if (gesperrt(x, z, this.s.tor)) return 3; const h = height(x, z); if (!hv && h < this.level - 0.75 && h < height(this.pos.x, this.pos.z) + 0.02) return 2; const r = this.vehicle && this.vehicle !== 'wagen' ? 1.3 : 0.55; for (const o of obstacles) if (o.r > 0 && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2 && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.x - this.pos.x) ** 2 + (o.z - this.pos.z) ** 2) return 1; const w = wandStoss(x, z, this.pos.x, this.pos.z, r, this.s.tor, this.level); if (w) return w; const t = this.tileAt(x, z), t0 = this.tileAt(this.pos.x, this.pos.z); if (t?.tor && t !== t0) return 1; if (t && t !== t0 && t.kind !== 'belt' && t.kind !== 'ramp' && t.kind !== 'hopper' && t.kind !== 'cross' && this.vehicle !== 'krabbler') return 1; return 0; }
   movePlayer(dt) {
     let { x, z } = this.input; const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; } const c = Math.cos(this.cam.yaw), s = Math.sin(this.cam.yaw), wx = x * c + z * s, wz = -x * s + z * c, sp = this.v.speed, k = this.vehicle ? (this.vehicle === 'gleiter' ? 2.2 : 4.5) : 11;
     this.vel.x = damp(this.vel.x, wx * sp, k, dt); this.vel.z = damp(this.vel.z, wz * sp, k, dt);
-    const n = Math.max(1, Math.ceil(sp * dt / 0.5)); let hitW = 0; for (let i = 0; i < n; i++) { const nx = this.pos.x + this.vel.x * dt / n, nz = this.pos.z + this.vel.z * dt / n; const a = this.blocked(nx, nz); if (!a) { this.pos.x = nx; this.pos.z = nz; } else { hitW = Math.max(hitW, a); if (!this.blocked(nx, this.pos.z)) { this.pos.x = nx; this.vel.z *= 0.8; } else if (!this.blocked(this.pos.x, nz)) { this.pos.z = nz; this.vel.x *= 0.8; } else { this.vel.multiplyScalar(0.5); if (l > 0.1 && a === 1) { const q = Math.sign(wx * this.vel.z - wz * this.vel.x) || 1, sx = this.pos.x - wz * q * dt * 4, sz = this.pos.z + wx * q * dt * 4; if (!this.blocked(sx, sz)) { this.pos.x = sx; this.pos.z = sz; } } break; } } }
+    const n = Math.max(1, Math.ceil(Math.max(sp, Math.hypot(this.vel.x, this.vel.z)) * dt / 0.4)); let hitW = 0; for (let i = 0; i < n; i++) { const nx = this.pos.x + this.vel.x * dt / n, nz = this.pos.z + this.vel.z * dt / n; const a = this.blocked(nx, nz); if (!a) { this.pos.x = nx; this.pos.z = nz; } else { hitW = Math.max(hitW, a); if (!this.blocked(nx, this.pos.z)) { this.pos.x = nx; this.vel.z *= 0.8; } else if (!this.blocked(this.pos.x, nz)) { this.pos.z = nz; this.vel.x *= 0.8; } else { this.vel.multiplyScalar(0.5); if (l > 0.1 && a !== 2) { const q = Math.sign(wx * this.vel.z - wz * this.vel.x) || 1, sx = this.pos.x - wz * q * dt * 4, sz = this.pos.z + wx * q * dt * 4; if (!this.blocked(sx, sz)) { this.pos.x = sx; this.pos.z = sz; } } break; } } }
     if (hitW === 2 && l > 0.1 && this.time > (this.wetT || 0)) { this.wetT = this.time + 9; hooks.toast('Hier ist das Meer noch zu tief', this.s.moon < 5 ? 'An der Mondwinde kannst du es weiter zurückziehen.' : 'Weiter draußen wohnt nur noch der Horizont.'); }
+    if (hitW === 3 && l > 0.1 && this.time > (this.torT || 0)) { this.torT = this.time + 9; const r = this.s.tor + 1; hooks.toast('Hier geht es noch nicht weiter', this.s.moon >= r ? TORE[r].name + ': Es fehlen ' + this.fehltText() + '. Die Kiste steht am Tor.' : 'Zieh zuerst an der Mondwinde das Meer zurück.'); }
     const v = Math.hypot(this.vel.x, this.vel.z); this.moving = v; if (v > 0.4 && l > 0.05) this.yaw = angDamp(this.yaw, Math.atan2(this.vel.x, this.vel.z), this.vehicle && this.vehicle !== 'wagen' ? 6 : 13, dt);
     this.pos.y = damp(this.pos.y, this.groundY(this.pos.x, this.pos.z, this.vehicle), 16, dt);
     this.idle = v < 0.5 ? this.idle + dt : 0;
@@ -321,7 +340,7 @@ export class Game {
   initAmbient() { this.tiere = tiere(); }
   tickAmbient(dt) { this.tiere(this, dt); }
   tickMoon() {
-    let el = lerp(0.34, 0.27, this.moonT / 5), az = 0.16; const k = this.moonT / 5, d = 900, r = lerp(62, 200, ease(clamp(k, 0, 1))); const ti = this.mode === 'title', f = ti ? 145 / r : 1; if (ti) { el = 0.13; az = camera.aspect < 0.8 ? 0.3 : 0.2; } if (this.cine) { const q = this.cine, R = REGIONS[q.r], b = smooth(0, 1.4, q.t) * smooth(11, 9, q.t); az = lerp(az, Math.atan2(R.x - PLACES.turm.x, PLACES.turm.z - R.z) + 0.16, b); el = lerp(el, 0.07, b); } moon.position.set(camera.position.x + Math.sin(az) * Math.cos(el) * d, camera.position.y * 0.5 + 20 + Math.sin(el) * d, camera.position.z - Math.cos(az) * Math.cos(el) * d); moon.scale.setScalar(r * f); moon.ball.rotation.set(0.15, 2.4 + Math.sin(this.time * 0.05) * 0.15 + k, 0.1);
+    let el = lerp(0.34, 0.27, this.moonT / 5), az = 0.16; const k = this.moonT / 5, d = 900, r = lerp(62, 200, ease(clamp(k, 0, 1))); const ti = this.mode === 'title', f = ti ? 145 / r : 1; if (ti) { el = 0.13; az = camera.aspect < 0.8 ? 0.3 : 0.2; } if (this.cine && !this.cine.tor) { const q = this.cine, R = REGIONS[q.r], b = smooth(0, 1.4, q.t) * smooth(11, 9, q.t); az = lerp(az, Math.atan2(R.x - PLACES.turm.x, PLACES.turm.z - R.z) + 0.16, b); el = lerp(el, 0.07, b); } moon.position.set(camera.position.x + Math.sin(az) * Math.cos(el) * d, camera.position.y * 0.5 + 20 + Math.sin(el) * d, camera.position.z - Math.cos(az) * Math.cos(el) * d); moon.scale.setScalar(r * f); moon.ball.rotation.set(0.15, 2.4 + Math.sin(this.time * 0.05) * 0.15 + k, 0.1);
     const A = _n.set(PLACES.turm.x, this.topY + 2.8, PLACES.turm.z).clone(), Bq = moon.position.clone().add(v3(0, -r * f * 0.93, r * 0.2)), n = 40, pt = t => { const u = Math.pow(t, 2.2); const p = v3().lerpVectors(A, Bq, u); p.y += -Math.sin(u * Math.PI) * 60 - Math.sin(Math.min(1, u * 8) * Math.PI) * 2 + Math.sin(this.time * 0.8 + t * 9) * 0.5 * t; if (!ti) { const b = p.y - this.level - 9; p.y += (Math.sqrt(b * b + 60) - b) / 2; } return p; }; // hängt durch, taucht aber nie ins Meer
     const vis = this.mode !== 'play' || Math.hypot(this.pos.x - A.x, this.pos.z - A.z) < 95; this.rope.visible = this.lan.visible = vis;
     let a = pt(0); for (let i = 0; vis && i < n; i++) { const b = pt((i + 1) / n), L = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5), th = 0.08 + Math.max(0, mid.distanceTo(camera.position) - 60) * 0.0011; _q.setFromUnitVectors(UPV, _p.copy(b).sub(a).normalize()); this.rope.setMatrixAt(i, _m.compose(mid, _q, _s.set(th, L, th))); if (i < 24) { const s = 0.42 + Math.max(0, mid.distanceTo(camera.position) - 80) * 0.0042; this.lan.setMatrixAt(i, _m.compose(mid.clone().add(v3(0, -s * 1.5, 0)), _q.identity(), _s.setScalar(s))); } a = b; } this.rope.instanceMatrix.needsUpdate = this.lan.instanceMatrix.needsUpdate = true;
@@ -332,13 +351,13 @@ export class Game {
 
   // ---- Ziele
   questInfo() { const q = QUESTS[this.s.quest]; if (!q) return null; const [a, b] = q.c(this.s, this); return { q, a: Math.min(a, b), b, done: a >= b }; }
-  target() { const q = QUESTS[this.s.quest]; if (this.bagN >= this.v.cap) return PLACES.markt; if (!q || !q.at) return null; if (q.at === 'watt') return { x: 0, z: -100 }; if (q.at === 'rampe') return this.ramps[2]; if (q.at === 'spot') return SPOTS.filter(s => s.region <= this.s.moon).sort((a, b) => Math.hypot(a.x - this.pos.x, a.z - this.pos.z) - Math.hypot(b.x - this.pos.x, b.z - this.pos.z))[0]; if (q.at === 'winde' && this.s.money < this.moonCost()) return null; if (q.at === 'werkstatt' && this.s.money < TOOLS[1].cost) return null; return PLACES[q.at]; }
+  target() { const q = QUESTS[this.s.quest]; if (this.bagN >= this.v.cap) return PLACES.markt; if (!q || !q.at) return null; const kiste = this.bedarf() && this.kisten[this.s.tor]; if (q.at === 'tor' || (q.at === 'winde' && this.s.moon > this.s.tor)) return kiste || null; if (q.at === 'rampe') return this.ramps[2]; if (q.at === 'spot') return SPOTS.filter(s => s.region <= this.s.tor).sort((a, b) => Math.hypot(a.x - this.pos.x, a.z - this.pos.z) - Math.hypot(b.x - this.pos.x, b.z - this.pos.z))[0]; if (q.at === 'winde' && this.s.money < this.moonCost()) return null; if (q.at === 'werkstatt' && this.s.money < TOOLS[1].cost) return null; return PLACES[q.at]; }
 
   // ---- Hauptschritt
   step(dt) {
     this.dt = dt; this.time += dt; U.time.value += dt; const s = this.s, playing = this.mode === 'play';
     if (this.mode !== 'title') s.playtime += dt;
-    if (playing) { this.movePlayer(dt); this.interact(dt); }
+    if (playing) { this.movePlayer(dt); this.interact(dt); if (!this.guest && this.mode === 'play' && this.bedarf() && !Object.keys(this.bedarf()).some(t => this.fehlt(t))) this.oeffne(); }
     this.tickTiles(dt); if (this.guest) return; this.deadScan(); this.tickSurge(dt);
     const I = this.inc; I.t += dt; if (I.t >= 1) { I.ema = lerp(I.ema, I.acc / I.t, 0.05); I.bema = lerp(I.bema, I.belt / I.t, 0.06); I.acc = I.belt = I.t = 0; const q = this.questInfo(); if (q?.done && playing) { s.money += q.q.reward; this.emit('q', s.quest); this.questDone(s.quest); } }
   }
@@ -349,13 +368,17 @@ export class Game {
     const r = this.gebiet(p.x, p.z); if (r !== this.region) { this.region = r; const o = this.s.orte; if (!o.includes(r)) { o.push(r); hooks.region(REGIONS[r]); } } // Name nur beim ersten Betreten
     let near = null; for (const k in PLACES) if (PLACES[k].r && Math.hypot(p.x - PLACES[k].x, p.z - PLACES[k].z) < PLACES[k].r + 2) near = k; if (near !== this.near) { this.near = near; hooks.refresh(); }
     if (near === 'markt' && this.bagN) { let a = 0, n = 0; const out = {}; this.drain(Math.max(1, Math.ceil(this.v.cap * 1.1 * dt)), (t, c) => { a += this.price(t) * c; n += c; out[t] = (out[t] || 0) + c; if (this.fly.length < 160 && Math.random() < 0.5) this.fly.push({ t, a: v3(p.x, p.y + 1.8, p.z), b: v3(PLACES.markt.x + (Math.random() - 0.5) * 4, height(PLACES.markt.x, PLACES.markt.z) + 1.7, PLACES.markt.z + 1), k: 0, d: 0.4, y: 2.5 }); }); this.earn(a); this.s.stat.sold += n; if (this.guest) this.net.cmd(['sell', out]); this.sellSum = (this.sellSum || 0) + a; if (T > (this.sellT || 0) || !this.bagN) { this.sellT = T + 0.28; hooks.float('+' + fmt(this.sellSum), p.x, p.y + 3.2, p.z); this.sellSum = 0; play.coin(); this.puff(p.x, p.y + 1.5, p.z, 3, '#ffcf4a', 1.4); } }
+    { const t = this.kisten[this.s.tor]; if (t && this.bagN && this.bedarf() && Math.hypot(t.x - p.x, t.z - p.z) < 5) { // Ware fürs Tor abgeben, der Rest bleibt im Rucksack
+      let left = Math.max(1, Math.ceil(this.v.cap * 1.1 * dt)), n = 0; const out = {}; for (const k in this.s.bag) { const c = Math.min(this.s.bag[k], this.fehlt(k), left); if (c <= 0) continue; this.s.bag[k] -= c; if (!this.s.bag[k]) delete this.s.bag[k]; this.bagN -= c; left -= c; n += c; out[k] = c; this.liefere(k, c); if (this.fly.length < 160) this.fly.push({ t: +k, a: v3(p.x, p.y + 1.8, p.z), b: v3(t.x, t.y + 1.5, t.z), k: 0, d: 0.4, y: 2.5 }); }
+      if (n) { t.kick = 1; if (this.guest) this.net.cmd(['tor', out]); this.torSum = (this.torSum || 0) + n; if (T > (this.torF || 0)) { this.torF = T + 0.28; hooks.float('+' + fmt(this.torSum), t.x, t.y + 3, t.z); this.torSum = 0; play.place(); } }
+    } }
     if (this.bagN && !this.build) for (const t of this.list) if (t.kind === 'hopper' && Math.hypot(t.x - p.x, t.z - p.z) < 2.8) { const out = {}; this.drain(Math.max(1, Math.ceil(this.v.cap * 1.1 * dt)), (k, c) => { out[k] = (out[k] || 0) + c; if (!this.guest) t.buf[k] = (t.buf[k] || 0) + c; if (this.fly.length < 160 && Math.random() < 0.5) this.fly.push({ t: k, a: v3(p.x, p.y + 1.8, p.z), b: v3(t.x, t.y + 2, t.z), k: 0, d: 0.35, y: 2 }); }); if (this.guest) this.net.cmd(['hop', t.cx, t.cz, out]); else this.emit('h', t.cx, t.cz, out); play.place(); break; }
-    let dig = -1; FIND_POS.forEach((f, i) => { if (FINDS[i].r <= this.s.moon && !this.s.finds.includes(i) && Math.hypot(f.x - p.x, f.z - p.z) < 3.4) dig = i; }); if (dig >= 0) { this.findT += dt; if (Math.random() < 0.3) this.puff(FIND_POS[dig].x, height(FIND_POS[dig].x, FIND_POS[dig].z) + 0.5, FIND_POS[dig].z, 1, '#ffe08a', 1.2); if (this.findT > 1.1) { this.findT = 0; if (this.guest) this.net.cmd(['find', dig]); else this.addFind(dig, 0); } } else this.findT = 0;
+    let dig = -1; FIND_POS.forEach((f, i) => { if (FINDS[i].r <= this.s.tor && !this.s.finds.includes(i) && Math.hypot(f.x - p.x, f.z - p.z) < 3.4) dig = i; }); if (dig >= 0) { this.findT += dt; if (Math.random() < 0.3) this.puff(FIND_POS[dig].x, height(FIND_POS[dig].x, FIND_POS[dig].z) + 0.5, FIND_POS[dig].z, 1, '#ffe08a', 1.2); if (this.findT > 1.1) { this.findT = 0; if (this.guest) this.net.cmd(['find', dig]); else this.addFind(dig, 0); } } else this.findT = 0;
   }
   addFind(i, slot) { if (this.s.finds.includes(i)) return; this.s.finds.push(i); this.calc(); this.emit('f', i, slot); if (slot === this.slot) this.burst(this.pos, 26, '#ffd24d'); play.quest(); hooks.find?.(FINDS[i]); hooks.refresh(); }
   tickSurge(dt) { // Springflut: Goldmuscheln für kurze Zeit
     const S = this.surge; if (this.guest || this.mode !== 'play' || this.s.playtime < 150) return; if (S.t > 0) { S.t -= dt; if (S.t <= 0) { this.endGold(); this.emit('gx'); S.next = 210 + Math.random() * 120; } return; } S.next -= dt; if (S.next > 0) return; S.t = 40; const out = [];
-    for (const A of [this, ...this.peers.values()]) for (let i = 0, n = 0; i < 90 && n < 24; i++) { const a = Math.random() * TAU, d = 7 + Math.random() * 26, x = r2(A.pos.x + Math.cos(a) * d), z = r2(A.pos.z + Math.sin(a) * d); if (height(x, z) < this.level + 0.2 || this.tileAt(x, z) || obstacles.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < o.r * o.r)) continue; out.push([++this.gid, x, z]); n++; }
+    for (const A of [this, ...this.peers.values()]) for (let i = 0, n = 0; i < 90 && n < 24; i++) { const a = Math.random() * TAU, d = 7 + Math.random() * 26, x = r2(A.pos.x + Math.cos(a) * d), z = r2(A.pos.z + Math.sin(a) * d); if (height(x, z) < this.level + 0.2 || gesperrt(x, z, this.s.tor) || this.tileAt(x, z) || obstacles.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < o.r * o.r)) continue; out.push([++this.gid, x, z]); n++; }
     this.startGold(out); this.emit('gold', out);
   }
   startGold(l) { l.forEach(a => this.addGold(a)); play.quest(); hooks.toast('Springflut', 'Goldmuscheln! Sie bleiben nur 40 Sekunden liegen.', 'gold'); }
@@ -385,7 +408,7 @@ export class Game {
     if (this.beltDirty || this.pos.distanceToSquared(this.bpos) > 900) this.rebuildBelts(); this.beltTex.offset.y = -(this.time * this.v.belt) % 1;
     let n = 0; this.puffs = this.puffs.filter(p => { p.t += dt / p.d; if (p.t >= 1) return false; p.vy -= dt * 3; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; this.puffM.setMatrixAt(n, _m.compose(_p.set(p.x, p.y, p.z), _q.identity(), _s.setScalar(p.s * Math.sin(Math.min(1, p.t * 1.4 + 0.2) * Math.PI)))); this.puffM.setColorAt(n++, _col.set(p.c)); return true; }); this.puffM.count = n; this.puffM.instanceMatrix.needsUpdate = true; this.puffM.instanceColor.needsUpdate = true;
     if (this.mode !== 'title' || true) this.animPlayer(dt); this.tickPeers(dt); FINDS.forEach((f, i) => { const on = f.r <= s.moon && !s.finds.includes(i), P = FIND_POS[i]; this.finds.setMatrixAt(i, _m.compose(_p.set(P.x, height(P.x, P.z), P.z), _q.setFromAxisAngle(UPV, i), _s.setScalar(on ? 1.15 + Math.sin(T * 3 + i) * 0.06 : 0))); if (on && Math.random() < dt * 2.4 && Math.hypot(P.x - fx, P.z - fz) < 90) this.puff(P.x + (Math.random() - 0.5), height(P.x, P.z) + 0.8, P.z + (Math.random() - 0.5), 1, '#ffe27a', 1.1); }); this.finds.instanceMatrix.needsUpdate = true;
-    this.tickAmbient(dt); this.tickCamera(dt); this.tickMoon();
+    this.tickAmbient(dt); this.tickCamera(dt); this.tickMoon(); this.tore.tick(dt, s.tor, this.level, this.cine?.tor ? { r: this.cine.tor, k: clamp((this.cine.t - 1.5) / 3.6, 0, 1) } : null); this.kisten.forEach((t, i) => { t.kick = Math.max(0, t.kick - dt * 4); this.tore.kisten[i].scale.set(1 + t.kick * 0.06, 1 - t.kick * 0.08, 1 + t.kick * 0.06); });
     const t = this.mode === 'play' && !this.build ? this.target() : null; this.arrow.visible = !!t && Math.hypot(t.x - fx, t.z - fz) > 6; if (t) { this.arrow.position.set(t.x, height(t.x, t.z) + (t.solid > 2 ? 7.5 : 4.2) + Math.sin(T * 3.4) * 0.45, t.z); this.arrow.rotation.y = T * 1.6; }
     const far = this.mode !== 'play'; U.fogR.value.set(damp(U.fogR.value.x, far ? 150 : 75, 2, dt), damp(U.fogR.value.y, far ? 760 : 330, 2, dt)); this.tint.lerp(_col.set(REGIONS[Math.max(0, this.region)].fog), 1 - Math.exp(-1.2 * dt)); U.grid.value = damp(U.grid.value, this.build ? 1 : 0, 8, dt); U.focus.value.copy(this.pos); U.ring.value.set(this.pos.x, this.pos.z, this.v.radius, damp(U.ring.value.w, this.mode === 'play' && !this.build ? (this.collecting ? 0.75 : 0.32) : 0, 8, dt)); finalPass.uniforms.tilt.value = damp(finalPass.uniforms.tilt.value, this.mode === 'play' && !this.build ? 1 : 0.15, 4, dt);
     water.position.y = this.level + Math.sin(T * 0.45) * 0.05; U.level.value = this.level; setDay(this.mode === 'title' ? 0.6 : s.day, this.mode === 'play' ? this.pos : this.cam.look, this.tint); tickSky(this.pos);
@@ -393,6 +416,11 @@ export class Game {
   tickCamera(dt) {
     const c = this.cam, portrait = camera.aspect < 0.8;
     if (this.mode === 'title') { const a = Math.sin(this.time * 0.07); camera.position.set(-50 + a * 1.5, height(-46, 46) + 5.6, 63); const y = 0.2 + (portrait ? 0.14 : 0) + a * 0.012; camera.lookAt(camera.position.x + Math.sin(y) * 50, camera.position.y + (portrait ? 7 : 7.4), camera.position.z - Math.cos(y) * 50); c.look.set(0, 2, 0); return; }
+    if (this.mode === 'cine' && this.cine.tor) { // das Tor geht auf: vor dem Tor heranfahren, danach zurück zu Ole
+      const q = this.cine, T = q.T; q.t += dt; const t = q.t, e = ease(clamp(t / 1.6, 0, 1)); _p.lerpVectors(q.a, q.b, smooth(1.2, 6.2, t)); _p.y = Math.max(_p.y, height(_p.x, _p.z) + 3); camera.position.lerpVectors(q.p0, _p, e); c.look.lerpVectors(q.l0, _n.set(T.x + T.nx * smooth(3, 6, t) * 6, T.y + 4.6, T.z + T.nz * smooth(3, 6, t) * 6), e); camera.lookAt(c.look);
+      const sh = smooth(1.5, 2, t) * smooth(5.2, 4.4, t) * 0.08; camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; if (t > 1.5 && t < 5.2 && Math.random() < dt * 14) { const a = (Math.random() - 0.5) * 12; this.puff(T.x + T.nz * a, T.y + 0.4, T.z - T.nx * a, 2, ['', '#dff6ff', '#ffd2e4', '#cfe8a0', '#e8cfae', '#9fefff'][q.tor], 2); }
+      if (t > 4.4 && !q.said) { q.said = true; play.quest(); hooks.region({ name: TORE[q.tor].auf, sub: TORE[q.tor].sub }, true); } if (t > 7) { this.mode = 'play'; this.cine = null; this.camSnap = 0.01; hooks.cine(false); hooks.refresh(); } return;
+    }
     if (this.mode === 'cine') {
       const q = this.cine; q.t += dt; const R = REGIONS[q.r], t = q.t, X = PLACES.turm.x, Z = PLACES.turm.z, dx = R.x - X, dz = R.z - Z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l; const m = smooth(1.6, 7.4, t); this.level = lerp(q.from, q.to, m); this.moonT = q.r - 1 + ease(clamp((t - 1) / 5.5, 0, 1)); this.drum.rotation.x += dt * smooth(0.8, 2, t) * smooth(7.6, 6.4, t) * 7;
       const out = smooth(6.6, 9.6, t), px = X - ux * 34 + ux * out * l * 0.62 - uz * 10, pz = Z - uz * 34 + uz * out * l * 0.62 + ux * 10, py = lerp(this.topY + 11, R.level + 46, out); const into = ease(clamp(t / 1.7, 0, 1)); _p.set(px, py, pz); camera.position.lerpVectors(q.p0, _p, into); const look = v3(X + ux * 200, this.topY - 1, Z + uz * 200).lerp(v3(R.x, R.h, R.z), out); c.look.lerpVectors(q.l0, look, into); camera.lookAt(c.look); const sh = smooth(1, 2, t) * smooth(7, 6, t) * 0.12; camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh;

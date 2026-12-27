@@ -2,10 +2,11 @@
 // und bekommen Ereignisse zurück. Wie die Nachrichten reisen, entscheidet der Transport (Steam oder lokal).
 import { BUILD, VEHICLES, UPGRADES, FINDS, GOLD } from './data.js';
 import { height } from './world.js';
+import { gesperrt } from './grenze.js';
 import { play } from './audio.js';
 import { hooks } from './game.js';
 
-export const PROTO = 2, MAX = 4;
+export const PROTO = 3, MAX = 4;
 const PART = 200000, SILENCE = 20000; // Steam nimmt höchstens 1 MB je Paket
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, num = v => typeof v === 'number' && isFinite(v);
 const clean = n => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'Otter';
@@ -28,7 +29,7 @@ export class Net {
   give(A, buf) { for (const t in buf) A.bag[t] = (A.bag[t] || 0) + buf[t]; this.tell(A, 'give', buf); }
   post(id, m) { const s = JSON.stringify(m); let i = 0; for (; s.length - i > PART; i += PART) this.tp.send(id, '+' + s.slice(i, i + PART), true); this.tp.send(id, '=' + s.slice(i), true); }
   quick(id, m) { this.tp.send(id, '~' + JSON.stringify(m), false); }
-  world() { const g = this.g, s = g.s; return ['w', s.money, s.total, s.allTime, g.inc.ema, g.inc.bema, s.up, s.tool, s.vehicles, s.quest, s.stat, s.day]; }
+  world() { const g = this.g, s = g.s; return ['w', s.money, s.total, s.allTime, g.inc.ema, g.inc.bema, s.up, s.tool, s.vehicles, s.quest, s.stat, s.day, s.lager]; }
   where(g) { const r = v => Math.round(v * 100) / 100; return [r(g.pos.x), r(g.pos.z), r(g.yaw), r(g.vel.x), r(g.vel.z), g.vehicle ? VEHICLES.findIndex(v => v.id === g.vehicle) : -1, g.collecting ? 1 : 0, r(Math.min(1, g.bagN / g.v.cap))]; }
   tick() {
     if (this.over) return; const n = performance.now(), g = this.g;
@@ -65,17 +66,18 @@ export class Net {
   sell(A, out) { const g = this.g; let a = 0, n = 0; for (const [t, c] of Object.entries(this.spend(A, out))) { a += g.price(+t) * c; n += c; } g.earn(a); g.s.stat.sold += n; }
   exec(A, [k, ...a]) { // Wunsch eines Gasts, geprüft und ausgeführt beim Gastgeber
     const g = this.g;
-    if (k === 't' || k === 'tg') { const it = k === 't' ? g.items[a[0]] : g.bonus.find(b => b.gid === a[0]); if (!it || !it.on) return; g.takeFx(it, A.pos.clone().setY(A.pos.y + 1.3)); A.bag[it.t] = (A.bag[it.t] || 0) + 1; g.taken(it, A.slot); }
+    if (k === 't' || k === 'tg') { const it = k === 't' ? g.items[a[0]] : g.bonus.find(b => b.gid === a[0]); if (!it || !it.on || it.r > g.s.tor) return; g.takeFx(it, A.pos.clone().setY(A.pos.y + 1.3)); A.bag[it.t] = (A.bag[it.t] || 0) + 1; g.taken(it, A.slot); }
     else if (k === 'sell') this.sell(A, a[0]);
+    else if (k === 'tor') { const out = this.spend(A, a[0]), rest = {}; for (const t in out) { const n = out[t] - g.liefere(t, out[t]); if (n > 0) rest[t] = n; } if (Object.keys(rest).length) this.give(A, rest); g.kisten[g.s.tor] && (g.kisten[g.s.tor].kick = 1); }
     else if (k === 'hop') { const t = g.list.find(t => t.kind === 'hopper' && t.cx === a[0] && t.cz === a[1]); if (!t) { this.sell(A, a[2]); return; } const out = this.spend(A, a[2]); for (const i in out) t.buf[i] = (t.buf[i] || 0) + out[i]; g.emit('h', t.cx, t.cz, out); }
-    else if (k === 'up') { if (UPGRADES.some(u => u.id === a[0] && (u.region || 0) <= g.s.moon)) g.buyUp(a[0]); }
+    else if (k === 'up') { if (UPGRADES.some(u => u.id === a[0] && (u.region || 0) <= g.s.tor)) g.buyUp(a[0]); }
     else if (k === 'tool') g.buyTool(a[0]);
     else if (k === 'veh') { if (VEHICLES.some(v => v.id === a[0])) g.buyVehicle(a[0]); }
     else if (k === 'moon') g.windMoon();
-    else if (k === 'find') { if (int(a[0], 0, FINDS.length - 1) && FINDS[a[0]].r <= g.s.moon) g.addFind(a[0], A.slot); }
+    else if (k === 'find') { if (int(a[0], 0, FINDS.length - 1) && FINDS[a[0]].r <= g.s.tor) g.addFind(a[0], A.slot); }
     else if (k === 'rot') { if (!int(a[0], -999, 999) || !int(a[1], -999, 999)) return; const t = g.at(a[0], a[1]); if (t && t.kind !== 'ramp') g.setDir(t, (t.dir + 3) % 4); }
     else if (k === 'b') {
-      const [kind, dir, flip, x0, z0, x1, z1] = a, B = BUILD.find(b => b.id === kind); if (kind !== 'remove' && (!B || B.hidden || B.region > g.s.moon)) return; if (!int(dir, 0, 3) || ![x0, z0, x1, z1].every(v => int(v, -999, 999))) return;
+      const [kind, dir, flip, x0, z0, x1, z1] = a, B = BUILD.find(b => b.id === kind); if (kind !== 'remove' && (!B || B.hidden || B.region > g.s.tor)) return; if (!int(dir, 0, 3) || ![x0, z0, x1, z1].every(v => int(v, -999, 999))) return;
       const r = g.commit({ kind, dir, flip: !!flip }, [x0, z0], [x1, z1]); if (r.note) this.tell(A, 'say', ...r.note);
     }
   }
@@ -88,7 +90,7 @@ export class Net {
     if (k === 'snap') { if (this.g) return; const g = this.h.start(a[0]); this.g = g; g.net = this; this.setRoster(a[1]); this.h.changed(); return; }
     const g = this.g, s = g?.s; if (!g) return; const head = q => { const A = g.peers.get(q); return A ? A.pos.clone().setY(A.pos.y + 1.3) : null; };
     if (k === 'w') {
-      const o = JSON.stringify([s.up, s.vehicles, s.tool]), tool = s.tool; [s.money, s.total, s.allTime, g.inc.ema, g.inc.bema, s.up, s.tool, s.vehicles, s.quest, s.stat] = a; if (Math.abs(s.day - a[10]) > 0.004) s.day = a[10];
+      const o = JSON.stringify([s.up, s.vehicles, s.tool]), tool = s.tool; [s.money, s.total, s.allTime, g.inc.ema, g.inc.bema, s.up, s.tool, s.vehicles, s.quest, s.stat] = a; if (Math.abs(s.day - a[10]) > 0.004) s.day = a[10]; s.lager = a[11] || {};
       if (JSON.stringify([s.up, s.vehicles, s.tool]) !== o) { g.calc(); if (tool !== s.tool) g.setTool(); hooks.refresh(); }
     } else if (k === 's') { const it = g.items[a[0]]; if (it) g.setItem(it, a[1], a[2]); }
     else if (k === 'g') { const it = g.items[a[0]]; if (!it) return; g.pend.delete(it.id); if (a[1] === g.slot) g.addBag(it.t, 1); if (it.on) { if (a[1] !== g.slot) g.takeFx(it, head(a[1])); g.unlist(it); } }
@@ -101,6 +103,7 @@ export class Net {
     else if (k === 'n') { hooks.note(...a); if (a[0] === g.slot) g.burst(g.pos, 16, '#ffd24d'); }
     else if (k === 'ride') { if (!s.vehicles.includes(a[0])) s.vehicles.push(a[0]); if (g.vehicle !== a[0]) g.ride(a[0]); }
     else if (k === 'm') { s.moon = a[0]; a[1].forEach(i => g.addItem(i)); if (g.mode === 'cine') g.level = g.cine.to; g.startCine(); hooks.refresh(); }
+    else if (k === 'o') { s.tor = a[0]; s.lager = {}; g.calc(); if (g.mode === 'cine' && !g.cine.tor) { g.level = g.cine.to; g.moonT = g.cine.r; } g.startTor(a[0]); }
     else if (k === 'f') g.addFind(a[0], a[1]); else if (k === 'q') g.questDone(a[0]);
     else if (k === 'who') this.setRoster(a[0]); else if (k === 'say') { play.no(); hooks.toast(String(a[0]), String(a[1])); }
   }
@@ -117,7 +120,7 @@ export class Net {
     if (this.over) return; this.over = true; if (this.host) { for (const A of [...this.g.peers.values()]) { this.post(A.id, ['bye']); this.sell(A, { ...A.bag }); this.g.dropPeer(A.slot); } this.g.net = null; } else this.post(this.tp.hostId, ['bye']); this.tp.leave();
   }
   end(why) { if (this.over) return; this.over = true; if (this.host) { for (const A of [...this.g.peers.values()]) { this.sell(A, { ...A.bag }); this.g.dropPeer(A.slot); } this.g.net = null; } this.tp.leave(); this.h.ended(why); }
-  goTo(slot) { const g = this.g, A = g.peers.get(slot); if (!A || g.mode !== 'play') return false; if (height(A.pos.x, A.pos.z) < g.level - 0.6) { hooks.toast(A.name + ' schwebt über tiefem Wasser', 'Dort kannst du nicht landen.'); return false; } g.pos.copy(A.pos); g.vel.set(0, 0, 0); g.camSnap = 0.01; g.burst(g.pos, 16, '#ffffff'); return true; }
+  goTo(slot) { const g = this.g, A = g.peers.get(slot); if (!A || g.mode !== 'play') return false; if (gesperrt(A.pos.x, A.pos.z, g.s.tor)) return false; if (height(A.pos.x, A.pos.z) < g.level - 0.6) { hooks.toast(A.name + ' schwebt über tiefem Wasser', 'Dort kannst du nicht landen.'); return false; } g.pos.copy(A.pos); g.vel.set(0, 0, 0); g.camSnap = 0.01; g.burst(g.pos, 16, '#ffffff'); return true; }
 }
 
 // ---- Transport über Steam. window.steam stellt die Desktop-Version bereit (desktop/preload.cjs).

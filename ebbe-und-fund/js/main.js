@@ -11,7 +11,7 @@ import { Net, connect, kind } from './net.js';
 const KEY = 'ebbe-und-fund-v1', $ = ui.$;
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const write = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* privat surfen: dann eben ohne */ } };
-const valid = s => { if (!s || s.v !== 1 || typeof s.money !== 'number') return null; const f = freshState(); return { ...f, ...s, stat: { ...f.stat, ...s.stat } }; };
+const valid = s => { if (!s || s.v !== 1 || typeof s.money !== 'number') return null; const f = freshState(); const tor = s.tor ?? Math.min(5, s.moon || 0); return { ...f, ...s, tor, lager: s.lager || {}, stat: { ...f.stat, ...s.stat } }; };
 const parseCode = c => { try { return valid(JSON.parse(decodeURIComponent(escape(atob(c.trim()))))); } catch { return null; } };
 let g, frozen = false, net = null, fixed;
 const save = () => { if (g && !frozen && !g.guest && g.mode !== 'title') write(g.serialize()); };
@@ -30,7 +30,7 @@ async function boot() {
   buildDecor(); await tick(); const terr = buildTerrain(); await tick(); buildWater();
   fixed = new Set(scene.children); g = new Game(saved || freshState()); setQuality(start); await tick();
   ui.initUI(g, terr, api); ui.buildThumbs(); audio.setOn(g.s.sound);
-  Object.assign(hooks, { toast: ui.toast, float: ui.float, region: ui.regionTitle, refresh: ui.refresh, quest: q => { ui.toast('Geschafft!', q.reward ? '+' + fmt(q.reward) + ' Taler' : q.t); const e = $('quest'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }, find: f => ui.toast(f.name, f.text, 'gold'), note: (slot, k, i) => { if (slot !== g.slot && g.net) ui.toast((k === 'tool' ? TOOLS : VEHICLES)[i].name, (slot ? g.peers.get(slot)?.name : g.guest ? g.peers.get(0)?.name : '') + ' hat eingekauft.'); }, cine: on => { $('lb').classList.toggle('on', on); $('hud').classList.toggle('off', on); } });
+  Object.assign(hooks, { toast: ui.toast, float: ui.float, region: ui.regionTitle, refresh: ui.refresh, quest: q => { ui.toast('Geschafft!', q.reward ? '+' + fmt(q.reward) + ' Taler' : q.t); const e = $('quest'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }, find: f => ui.toast(f.name, f.text, 'gold'), note: (slot, k, i) => { if (slot !== g.slot && g.net) ui.toast((k === 'tool' ? TOOLS : VEHICLES)[i].name, (slot ? g.peers.get(slot)?.name : g.guest ? g.peers.get(0)?.name : '') + ' hat eingekauft.'); }, cine: on => { if (on) ui.close(); $('lb').classList.toggle('on', on); $('hud').classList.toggle('off', on); } });
   input(); requestAnimationFrame(loop); await new Promise(r => setTimeout(r, 60));
   const b = $('play'); b.disabled = false; b.textContent = saved ? 'Weiterspielen' : 'Spielen'; b.onclick = () => begin(saved);
   let go = null; try { go = sessionStorage.getItem('ef-go'); sessionStorage.removeItem('ef-go'); } catch { /**/ } if (go) begin(saved);

@@ -34,6 +34,8 @@ Im Spiel „Zusammen spielen“ wählen, Welt öffnen und Freunde über Steam od
 | `js/data.js` | Gebiete, Waren, Preise, Ziele. Balancing passiert hier |
 | `js/world.js` | Die eine zusammenhängende Landmasse: Höhenfeld, Küste, weiche Gebietsgrenzen, Fundstellen, feste Orte |
 | `js/weg.js` | Wegenetz vom Markt durch alle Gebiete (nur Zierde, bebaubar) |
+| `js/grenze.js` | Wände auf den Gebietsgrenzen, Lage der Tore und Kisten, Sperrregeln (reine Mathematik) |
+| `js/tor.js`, `js/m-tor.js` | Tore, Kisten, Nebel und Bojen in der Szene und ihre Modelle |
 | `js/game.js` | Spielzustand, Sammeln, Förderband-Simulation, Bauen, Figur, Kamera |
 | `js/net.js` | Koop: Gastgeber, Gäste, Übertragung über Steam oder lokal |
 | `desktop/` | Desktop-Hülle (Electron) und Verbindung zum Steam-Client |
@@ -64,6 +66,12 @@ Ohne eigene Wahl beginnt das Spiel mit „Schön“ (kleine Bildschirme: „Mitt
 Der Spielstand liegt in `localStorage` (`ebbe-und-fund-v1`). Neue Bauteile in `BUILD` immer hinten anhängen, weil Spielstände den Index speichern.
 
 `three.js` (MIT) sowie Fredoka und Nunito (OFL) liegen mit Lizenz in `vendor/` und `fonts/`.
+
+## Tore
+
+Ein neues Gebiet braucht zwei Schritte: Der Mond legt es trocken (`s.moon`, kostet Taler), danach öffnet eine Lieferung Ware aus dem Gebiet davor das Tor (`s.tor`, Mengen in `TORE` in `js/data.js`). Geliefert wird an der Kiste neben dem Tor, zu Fuß oder mit Förderbändern von jeder Seite. `s.lager` ist der Stand der laufenden Lieferung. Alles, was freigeschaltet heißt, hängt an `s.tor`, nur Wasserstand und trockene Fläche hängen an `s.moon`.
+
+Gesperrt ist immer die ganze Fläche mit `regionAt > s.tor` (`gesperrt()`), die Wand davor ist nur der sichtbare Teil. Deshalb gibt es keine Stelle zum Überspringen, auch nicht mit dem Wattgleiter übers Meer. Wer Ole an eine neue Stelle setzt, prüft vorher `gesperrt()`. Nach dem Öffnen bleiben die Wände stehen, durch geht es an den Toren. Bänder über eine offene Grenze machen sich ihre Lücke selbst (`luecke()`). Spielstände ohne `tor` gelten als offen bis zum erreichten Mond.
 
 ## Eine Welt
 
