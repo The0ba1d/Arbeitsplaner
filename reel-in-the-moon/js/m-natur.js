@@ -504,3 +504,4 @@ export const decoGeo = {
     const F = new Form(), r = rng(245); for (let i = 0; i < 9; i++) { const a = r() * TAU, d = r() * 2.4, s = 0.022 + r() * 0.03; F.ball([cos(a) * d, 0.5 + r() * r() * 4.2, sin(a) * d], s, { nu: q ? 6 : 4, nv: q ? 4 : 2, glow: 1.6, col: hex(i % 3 ? '#a8fff0' : '#eab8ff') }); } return F.build();
   },
 };
+export const natur = { Form, hex, mix, mal, verlauf, erd, n3, kurve, halm, stein, pocken, tanghang, geaest, brett, balken, rost, HOLZ, minus, kreuz, norm }; // Werkzeug für die äußeren Gebiete

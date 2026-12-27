@@ -120,3 +120,4 @@ export const findGeo = () => { // halb vergrabene Flaschenpost im Sandhügel
   for (const [x, y, z, s] of [[-0.42, 0.95, 0.1, 0.15], [0.62, 0.95, 0.1, 0.11], [0.05, 1.4, 0, 0.09]]) for (const a of [0, 1]) g.add(biege(kugel(s, 4, 4), (X, Y, Z) => [X * 0.22, Y, Z * 0.22]), '#fffbe0', { p: [x, y, z], r: [0, 0, a * Math.PI / 2], glow: 1.5 });
   return fertig(g, { stark: 0.4 });
 };
+export const fundteile = { faecher, schale, pilger, rinde, fertig }; // Werkzeug für die Waren der äußeren Gebiete

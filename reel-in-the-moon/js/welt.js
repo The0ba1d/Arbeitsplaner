@@ -1,7 +1,7 @@
 // Himmel, Mond, Wolken, Gelände und Wasser.
 import * as THREE from 'three';
 import { REGIONS } from './data.js';
-import { B, NX, NZ, H, CELL, mix, edge } from './world.js';
+import { B, NX, NZ, H, E, CELL, mix } from './world.js';
 import { spur } from './weg.js';
 import { clamp, lerp, smooth, fbm, noise, rng, TAU } from './util.js';
 import { U, scene, camera, quality, NOISE } from './gfx.js';
@@ -123,7 +123,7 @@ export function tickSky(focus) {
   sky.position.copy(camera.position); V.focus.value.copy(focus);
   const m = V.moon.value; m.set(moon.position.x - camera.position.x, moon.position.y - camera.position.y, moon.position.z - camera.position.z, 0); const d = Math.hypot(m.x, m.y, m.z) || 1; m.set(m.x / d, m.y / d, m.z / d, moon.scale.x / d);
   const g = V.lag, lv = U.level.value, now = U.time.value; g.value = lv > g.value || lv < last - 1 || g.value > 1e8 ? lv : lv + (g.value - lv) * Math.exp((lt - now) * 0.16); last = lv; lt = now; // Grund trocknet langsam, wenn das Meer weicht
-  V.aur.value = U.night.value * smooth(-27, -35, U.level.value);
+  V.aur.value = U.night.value * smooth(-27, -35, U.level.value) * (0.45 + 0.55 * Math.max(smooth(-50, -42, U.level.value), smooth(-70, -81, U.level.value)));
   if (water) { const s = water.snap; water.position.x = Math.round(camera.position.x / s) * s; water.position.z = Math.round(camera.position.z / s) * s; }
 }
 
@@ -132,12 +132,14 @@ export const terrainMat = staged(new THREE.MeshStandardMaterial({ vertexColors: 
 const f1 = n => n.toFixed(5);
 terrainMat.onBeforeCompile = s => {
   Object.assign(s.uniforms, { uTime: U.time, uLevel: U.level, uGrid: U.grid, uFocus: U.focus, uRing: U.ring, uNight: U.night, uSd: U.sunDir, uTop: U.skyTop, uHor: U.skyHor, tSoil: T.soil, tRel: T.relief, tNz: T.noise, uLag: V.lag });
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 wa,wb;varying vec4 vA,vB;varying vec3 vW,vNw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position+modelMatrix[3].xyz;vNw=normal;vA=wa;vB=wb;');
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 wa,wb,wc;attribute vec2 gp;varying vec4 vA,vB,vC;varying vec2 vG;varying vec3 vW,vNw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position+modelMatrix[3].xyz;vNw=normal;vA=wa;vB=wb;vC=wc;vG=gp;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
     precision highp sampler2DArray;
-    varying vec4 vA,vB;varying vec3 vW,vNw;uniform float uTime,uLevel,uLag,uGrid,uNight;uniform vec3 uFocus,uSd,uTop,uHor;uniform vec4 uRing;uniform sampler2DArray tSoil,tRel;uniform sampler2D tNz;
+    varying vec4 vA,vB,vC;varying vec2 vG;varying vec3 vW,vNw;uniform float uTime,uLevel,uLag,uGrid,uNight;uniform vec3 uFocus,uSd,uTop,uHor;uniform vec4 uRing;uniform sampler2DArray tSoil,tRel;uniform sampler2D tNz;
     float gRg,gDry;vec3 gEm,gNw;${NOISE}
-    const float INV[8]=float[8](${GROUND.size.map(v => f1(1 / v)).join()});
+    const float INV[${GROUND.size.length}]=float[${GROUND.size.length}](${GROUND.size.map(v => f1(1 / v)).join()});
+    const float GL[12]=float[12](0.,0.,0.,0.,0.,1.,0.,1.7,0.,0.,0.,.8),SN[12]=float[12](1.,0.,1.,0.,0.,1.,1.,0.,1.,.7,0.,1.); // Leuchten und Glitzern je Gebiet
+    const vec3 GC[12]=vec3[12](vec3(0.),vec3(0.),vec3(0.),vec3(0.),vec3(0.),vec3(.35,1.,.92),vec3(0.),vec3(1.,.42,.1),vec3(0.),vec3(0.),vec3(0.),vec3(.78,.82,1.));
     void smp(int l,vec2 p,vec2 dx,vec2 dy,float k,float cm,out vec4 c,out vec4 r){float v=INV[l],f=float(l);vec2 u=p*v;dx*=v;dy*=v;float i=floor(k);
       #if Q>0
       float m=smoothstep(.38,.62,k-i);
@@ -152,11 +154,11 @@ terrainMat.onBeforeCompile = s => {
     vec2 P=vW.xz,dx=dFdx(P),dy=dFdy(P);float px=max(length(dx),length(dy));vec4 z1=texture2D(tNz,P*.0131),z2=texture2D(tNz,P*.047+.3);
     vec2 q=P+vec2(sin(P.y*.083+1.7*sin(P.x*.047)),sin(P.x*.071+1.9*sin(P.y*.039+2.)))*2.6;float kk=z1.b*4.+z2.r*3.,cm=.12+.68*smoothstep(.40,.60,z1.g*.75+z2.g*.25);
     // Zwei stärkste Gebiete, Grenze folgt Rauschen und Höhe der Muster
-    float w[6]=float[6](vA.x,vA.y,vA.z,vA.w,vB.x,vB.y);int i1=0,i2=1;float a1=-1.,a2=-1.;for(int i=0;i<6;i++){float v=w[i];if(v>a1){a2=a1;i2=i1;a1=v;i1=i;}else if(v>a2){a2=v;i2=i;}}
-    vec4 c1,r1;smp(i1,q,dx,dy,kk,cm,c1,r1);float ed=a1-a2;float gl=i1==5?1.:0.,sn=i1==0||i1==2||i1==5?1.:0.;
-    if(ed<.5){vec4 c2,r2;smp(i2,q,dx,dy,kk,cm,c2,r2);float t=clamp(.5+ed*1.3+((c1.a-c2.a)*1.1)*(1.-ed*2.),0.,1.);t=smoothstep(.12,.88,t);c1=mix(c2,c1,t);r1=mix(r2,r1,t);gl=mix(i2==5?1.:0.,gl,t);}
-    if(vB.z>.02){vec4 c2,r2;smp(6,P,dx,dy,kk,cm*.45,c2,r2);float g=smoothstep(.36,.62,vB.z+(c2.a-.5)*.7+(z2.r-.5)*.55+(z2.g-.5)*.2);c1=mix(c1,c2,g);r1=mix(r1,r2,g);sn*=1.-g;}
-    if(vB.w>.05){float e=vB.w+(z2.r-.5)*.42+(z2.g-.5)*.16,p=smoothstep(.44,.70,e),ra=smoothstep(.20,.42,e)*(1.-p);vec3 f=textureLod(tSoil,vec3(P*INV[0],0.),4.).rgb; // Weg: festgetreten und hell, am Rand aufgeworfen
+    float w[12]=float[12](vA.x,vA.y,vA.z,vA.w,vB.x,vB.y,vB.z,vB.w,vC.x,vC.y,vC.z,vC.w);int i1=0,i2=1;float a1=-1.,a2=-1.;for(int i=0;i<12;i++){float v=w[i];if(v>a1){a2=a1;i2=i1;a1=v;i1=i;}else if(v>a2){a2=v;i2=i;}}
+    int b1=i1<6?i1:i1+2,b2=i2<6?i2:i2+2;vec4 c1,r1;smp(b1,q,dx,dy,kk,cm,c1,r1);float ed=a1-a2;float gl=GL[i1],sn=SN[i1];vec3 gc=GC[i1];
+    if(ed<.5){vec4 c2,r2;smp(b2,q,dx,dy,kk,cm,c2,r2);float t=clamp(.5+ed*1.3+((c1.a-c2.a)*1.1)*(1.-ed*2.),0.,1.);t=smoothstep(.12,.88,t);c1=mix(c2,c1,t);r1=mix(r2,r1,t);if(GL[i2]>0.){float g=mix(GL[i2],gl,t);gc=mix(gc,GC[i2],GL[i2]*(1.-t)/max(g,.001));gl=g;}else gl*=t;}
+    if(vG.x>.02){vec4 c2,r2;smp(6,P,dx,dy,kk,cm*.45,c2,r2);float g=smoothstep(.36,.62,vG.x+(c2.a-.5)*.7+(z2.r-.5)*.55+(z2.g-.5)*.2);c1=mix(c1,c2,g);r1=mix(r1,r2,g);sn*=1.-g;}
+    if(vG.y>.05){float e=vG.y+(z2.r-.5)*.42+(z2.g-.5)*.16,p=smoothstep(.44,.70,e),ra=smoothstep(.20,.42,e)*(1.-p);vec3 f=textureLod(tSoil,vec3(P*INV[i1<6?0:b1],i1<6?0.:float(b1)),i1<6?4.:5.).rgb*(i1<6?1.:i1==7?1.35:1.03); // Weg: festgetreten und hell, am Rand aufgeworfen
       c1.rgb=mix(c1.rgb,mix(c1.rgb,f,.8)*1.13,p)*(1.-.14*ra);r1.rg=mix(r1.rg,vec2(.5),p*.72);r1.b=mix(r1.b,.92,p*.6);gl*=1.-p*.8;}
     float rk=smoothstep(.18,.34,1.-vNw.y+(z2.r-.5)*.1);if(rk>.01){vec4 c2,r2;smp(7,q,dx,dy,kk,0.,c2,r2);rk=smoothstep(.25,.75,rk+(c2.a-c1.a)*.5);c1=mix(c1,c2,rk);r1=mix(r1,r2,rk);sn*=1.-rk;gl*=1.-rk;}
     vec3 col=c1.rgb*c1.rgb*vColor.rgb;
@@ -167,7 +169,7 @@ terrainMat.onBeforeCompile = s => {
     #endif
     float ab=vW.y-uLevel;vec2 sl=(r1.rg-.5)*2.5;
     #if Q>0
-    sl+=vec2(g1+g2,g2-g1)*.36*(1.-vB.z);
+    sl+=vec2(g1+g2,g2-g1)*.36*(1.-vG.x);
     #endif
     float base=mix(.3,.97,r1.b);
     float cool=(1.-r1.b);col=mix(col,mix(uTop,uHor,.35)*.62,cool*mix(.12,.24,vA.y));        // nasse Rinnen spiegeln Himmel
@@ -185,7 +187,7 @@ terrainMat.onBeforeCompile = s => {
     float cl=smoothstep(.52,.70,texture2D(tNz,P*.0028+vec2(uTime*.003,uTime*.0015)).r);
     #endif
     col*=mix(vec3(1.),vec3(.76,.80,.90),cl*(1.-uNight*.7)); // Wolkenschatten
-    gEm=vec3(0.);if(gl>.01){float v=r1.a;float pu=.55+.45*sin(uTime*.9-z1.r*26.);gEm=mix(vec3(.10,.55,1.),vec3(.35,1.,.92),v)*v*gl*pu*mix(.42,1.25,uNight);}
+    gEm=vec3(0.);if(gl>.01){float v=r1.a;float pu=.55+.45*sin(uTime*.9-z1.r*26.);gEm=mix(gc*gc*.8,gc,v)*v*gl*pu*mix(.42,1.25,uNight);}
     if(uGrid>.01){vec2 g=abs(fract(P/${CELL.toFixed(2)})-.5);float d=distance(P,uFocus.xz);vec2 fw=fwidth(P/${CELL.toFixed(2)})*1.4+.006;vec2 e=1.-smoothstep(vec2(0.),fw,g);float ln=max(e.x,e.y),kn=smoothstep(.13,.05,length(g)); // Raster beim Bauen: Linien mit runden Knoten
       col=mix(col,vec3(1.,.99,.94),clamp(ln*.42+kn*.4,0.,.7)*uGrid*smoothstep(42.,8.,d));}
     if(uRing.w>.01){vec2 v=P-uRing.xy;float d=length(v),o=d-uRing.z,aw=max(px,.02);float a=atan(v.y,v.x);float e=smoothstep(.075+aw,.055,abs(o)); // Sammelring: feine Linie, weicher Schein, wandernde Striche
@@ -213,18 +215,19 @@ export function buildTerrain() {
   const X = bake(); for (const k in T) T[k].value = X[k]; more = X.more;
   const C1 = REGIONS.map(r => new THREE.Color(r.sand)), C2 = REGIONS.map(r => new THREE.Color(r.sand2)), CR = C1.map((c, i) => [C2[i].r / c.r, C2[i].g / c.g, C2[i].b / c.b]);
   const grass = new THREE.Color('#a9c56f'), grass2 = new THREE.Color('#86ad5c'), floor = new THREE.Color('#3f6b78'), rock = new THREE.Color('#9b8b80');
-  const N = NX * NZ, col = new Float32Array(N * 3), tint = new Float32Array(N * 3), nor = new Float32Array(N * 3), wa = new Float32Array(N * 4), wb = new Float32Array(N * 4), c = new THREE.Color(), c2 = new THREE.Color(), b1 = blur(H, 3), b2 = blur(H, 11);
+  const N = NX * NZ, col = new Float32Array(N * 3), tint = new Float32Array(N * 3), nor = new Float32Array(N * 3), wa = new Uint8Array(N * 4), wb = new Uint8Array(N * 4), wc = new Uint8Array(N * 4), gp = new Uint8Array(N * 2), c = new THREE.Color(), c2 = new THREE.Color(), b1 = blur(H, 3), b2 = blur(H, 11);
   const h = (i, j) => H[clamp(j, 0, NZ - 1) * NX + clamp(i, 0, NX - 1)];
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const k = j * NX + i, x = B.x0 + i * 2, z = B.z0 + j * 2;
     const nx = h(i - 1, j) - h(i + 1, j), nz = h(i, j - 1) - h(i, j + 1), l = Math.hypot(nx, 4, nz), ny = 4 / l;
     nor[k * 3] = nx / l; nor[k * 3 + 1] = ny; nor[k * 3 + 2] = nz / l;
+    if (E[k] > 64) { nor.set([0, 1, 0], k * 3); const c0 = C1[1]; tint.set([floor.r / c0.r, floor.g / c0.g, floor.b / c0.b], k * 3); col.set([floor.r, floor.g, floor.b], k * 3); wa[k * 4 + 1] = 255; continue; } // offene See
     const w = mix(x, z), w0 = w[0], pf = spur[k], m = smooth(-0.25, 0.35, fbm(x * 0.045 + 20, z * 0.045));
     { let s = 0; for (let r = 0; r < w.length; r++) s += w[r] = Math.pow(w[r], 0.6); for (let r = 0; r < w.length; r++) w[r] /= s; } // Farben laufen weit ineinander
     // Verdeckung in Mulden, kühle Senken, warme Kuppen
-    const rel = clamp((H[k] - b1[k]) * 1.1 + (H[k] - b2[k]) * 0.42, -1, 1), ao = 1 + (rel < 0 ? rel * 0.34 : rel * 0.07), lo = Math.max(0, -rel), hi = Math.max(0, rel), far = smooth(2, 34, edge(x, z)) * 0.85;
+    const rel = clamp((H[k] - b1[k]) * 1.1 + (H[k] - b2[k]) * 0.42, -1, 1), ao = 1 + (rel < 0 ? rel * 0.34 : rel * 0.07), lo = Math.max(0, -rel), hi = Math.max(0, rel), far = smooth(2, 34, E[k]) * 0.85;
     c.setRGB(0, 0, 0); let tr = 0, tg = 0, tb = 0;
-    for (let r = 0; r < w.length; r++) { c2.copy(C1[r]).lerp(C2[r], m); c.r += c2.r * w[r]; c.g += c2.g * w[r]; c.b += c2.b * w[r]; tr += lerp(1, CR[r][0], m * 0.62) * w[r]; tg += lerp(1, CR[r][1], m * 0.62) * w[r]; tb += lerp(1, CR[r][2], m * 0.62) * w[r]; }
+    for (let r = 0; r < w.length; r++) { if (w[r] < 1e-4) continue; c2.copy(C1[r]).lerp(C2[r], m); c.r += c2.r * w[r]; c.g += c2.g * w[r]; c.b += c2.b * w[r]; tr += lerp(1, CR[r][0], m * 0.62) * w[r]; tg += lerp(1, CR[r][1], m * 0.62) * w[r]; tb += lerp(1, CR[r][2], m * 0.62) * w[r]; }
     tr *= ao * (1 - 0.10 * lo + 0.05 * hi); tg *= ao * (1 - 0.05 * lo + 0.02 * hi); tb *= ao * (1 + 0.10 * lo - 0.06 * hi);
     let g = 0;
     if (w0 > 0.4) { const y = H[k], d = Math.hypot(x - 6, z - 2); g = smooth(0.1, 0.42, fbm(x * 0.05 + 3, z * 0.05 + 8) + (d > 34 ? 0.25 : -0.1) + smooth(4, 6, y)) * smooth(1.3, 2.3, y); c.lerp(c2.copy(grass).lerp(grass2, m), g * 0.9 * smooth(0.4, 0.8, w0)); }
@@ -232,15 +235,15 @@ export function buildTerrain() {
     tr = lerp(tr, floor.r / c.r, far); tg = lerp(tg, floor.g / c.g, far); tb = lerp(tb, floor.b / c.b, far);
     c.lerp(rock, smooth(0.9, 0.68, ny) * 0.55); c.lerp(floor, far); if (pf > 0.4) c.lerp(c2.set('#fff0d2'), 0.45); const q = lerp(1, ao, 0.7);
     col[k * 3] = c.r * q; col[k * 3 + 1] = c.g * q; col[k * 3 + 2] = c.b * q; tint[k * 3] = tr; tint[k * 3 + 1] = tg; tint[k * 3 + 2] = tb;
-    wa.set([w[0], w[1], w[2], w[3]], k * 4); wb.set([w[4], w[5], g, pf], k * 4);
+    for (let r = 0; r < 4; r++) { wa[k * 4 + r] = w[r] * 255; wb[k * 4 + r] = w[4 + r] * 255; wc[k * 4 + r] = w[8 + r] * 255; } gp[k * 2] = clamp(g, 0, 1) * 255; gp[k * 2 + 1] = clamp(pf, 0, 1) * 255;
   }
-  const CX = 10, CZ = 10, sx = (NX - 1) / CX, sz = (NZ - 1) / CZ, I = [];
+  const CX = 15, CZ = 14, sx = (NX - 1) / CX, sz = (NZ - 1) / CZ, I = [];
   for (let j = 0; j < sz; j++) for (let i = 0; i < sx; i++) { const k = j * (sx + 1) + i, n = k + sx + 1; I.push(k, n, k + 1, k + 1, n, n + 1); }
   for (let a = 0; a < CX; a++) for (let b = 0; b < CZ; b++) {
-    const g = new THREE.BufferGeometry(), n = (sx + 1) * (sz + 1), src = { normal: [nor, 3], color: [tint, 3], wa: [wa, 4], wb: [wb, 4] }, P = new Float32Array(n * 3), D = {}; for (const k in src) D[k] = new Float32Array(n * src[k][1]);
+    const g = new THREE.BufferGeometry(), n = (sx + 1) * (sz + 1), src = { normal: [nor, 3], color: [tint, 3], wa: [wa, 4], wb: [wb, 4], wc: [wc, 4], gp: [gp, 2] }, P = new Float32Array(n * 3), D = {}; for (const k in src) D[k] = new src[k][0].constructor(n * src[k][1]);
     const mx = B.x0 + (a + 0.5) * sx * 2, mz = B.z0 + (b + 0.5) * sz * 2; // eigener Mittelpunkt, damit von vorn nach hinten gezeichnet wird
     for (let j = 0, o = 0; j <= sz; j++) for (let i = 0; i <= sx; i++, o++) { const gi = a * sx + i, gj = b * sz + j, k = gj * NX + gi; P[o * 3] = B.x0 + gi * 2 - mx; P[o * 3 + 1] = H[k]; P[o * 3 + 2] = B.z0 + gj * 2 - mz; for (const e in src) { const [s, m] = src[e]; for (let v = 0; v < m; v++) D[e][o * m + v] = s[k * m + v]; } }
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); for (const e in src) g.setAttribute(e, new THREE.BufferAttribute(D[e], src[e][1])); g.setIndex(I);
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); for (const e in src) g.setAttribute(e, new THREE.BufferAttribute(D[e], src[e][1], D[e] instanceof Uint8Array)); g.setIndex(I);
     const m = new THREE.Mesh(g, terrainMat); m.position.set(mx, 0, mz); m.renderOrder = 5; m.receiveShadow = true; scene.add(m);
   }
   return { col };
@@ -274,7 +277,7 @@ export function buildWater() {
       float nr=smoothstep(260.,90.,distance(cameraPosition,p.xyz)),am=smoothstep(.4,7.,dep)*nr;sw=swell(p.xz)*vec4(am,am,am,1.);sw.w=mix(.4,sw.w,am);
       lift=swash(p.xz)*.13*(1.-smoothstep(0.,2.6,dep))*nr;p.y+=sw.y+lift;w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
     fragmentShader: `uniform sampler2D hm,nz,wt;uniform float time,level,night;uniform vec3 sd,sc,amb,top,hor,fc;uniform vec2 fr;uniform vec4 org,tx,mo;varying vec3 w;varying vec4 sw;varying float lift;${NOISE}
-    vec4 hAt(vec2 p){vec2 u=(p-org.xy)*org.zw;if(any(greaterThan(abs(u-.5),vec2(.498))))return vec4(-50.,0.,0.,0.);
+    vec4 hAt(vec2 p){vec2 u=(p-org.xy)*org.zw;if(any(greaterThan(abs(u-.5),vec2(.498))))return vec4(-105.,0.,0.,0.);
       #if Q<1
       return texture2D(hm,u);
       #endif

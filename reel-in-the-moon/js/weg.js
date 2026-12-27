@@ -3,7 +3,7 @@ import { REGIONS } from './data.js';
 import { B, NX, NZ, height, SPOTS } from './world.js';
 import { clamp, noise } from './util.js';
 
-export const wege = []; // Linien aus [x, z]
+export const wege = []; // Linien aus [x, z], haupt = Hauptweg in dieses Gebiet
 export const spur = new Float32Array(NX * NZ); // 1 auf der Wegmitte, 0 ab 4 m Abstand
 export const wegNah = (x, z) => spur[clamp(Math.round((z - B.z0) / B.step), 0, NZ - 1) * NX + clamp(Math.round((x - B.x0) / B.step), 0, NX - 1)];
 
@@ -31,11 +31,12 @@ export function baueWege(hindernisse) {
     const l = []; for (let i = nach; i >= 0; i = her[i]) l.push(i); return l.reverse();
   };
   const ort = REGIONS.map((R, i) => i ? feld(R.x, R.z) : feld(6, -14));
-  for (const [a, b] of [[0, 1], [1, 2], [1, 3], [1, 4], [4, 5], [3, 4], [2, 5]]) {
+  // Reihenfolge der ersten sieben nicht ändern: spätere Wege laufen gern auf früheren mit. Dritter Wert: Hauptweg ins Gebiet
+  for (const [a, b, haupt] of [[0, 1, 1], [1, 2, 2], [1, 3, 3], [1, 4, 4], [4, 5, 5], [3, 4], [2, 5], [5, 6, 6], [6, 7, 7], [7, 8, 8], [8, 9, 9], [9, 10, 10], [10, 11, 11], [5, 8], [4, 9], [9, 11]]) {
     const l = suche(ort[a], ort[b]); for (const i of l) kosten[i] = Math.min(kosten[i], 0.9); // wo schon ein Weg ist, läuft der nächste mit
     let p = l.filter((_, k) => k % 2 === 0 || k === l.length - 1).map(i => [X(i), Z(i)]);
     for (let n = 0; n < 3; n++) { const q = [p[0]]; for (let k = 0; k < p.length - 1; k++) { const [u, v] = p[k], [s, t] = p[k + 1]; q.push([u * 0.75 + s * 0.25, v * 0.75 + t * 0.25], [u * 0.25 + s * 0.75, v * 0.25 + t * 0.75]); } q.push(p[p.length - 1]); p = q; }
-    wege.push(p);
+    p.haupt = haupt; wege.push(p);
     for (let k = 0; k < p.length - 1; k++) {
       const [u, v] = p[k], dx = p[k + 1][0] - u, dz = p[k + 1][1] - v, q = dx * dx + dz * dz || 1, i0 = Math.floor((Math.min(u, u + dx) - 4 - B.x0) / B.step), i1 = Math.ceil((Math.max(u, u + dx) + 4 - B.x0) / B.step), j0 = Math.floor((Math.min(v, v + dz) - 4 - B.z0) / B.step), j1 = Math.ceil((Math.max(v, v + dz) + 4 - B.z0) / B.step);
       for (let j = Math.max(0, j0); j <= Math.min(NZ - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(NX - 1, i1); i++) { const x = B.x0 + i * B.step, z = B.z0 + j * B.step, t = clamp(((x - u) * dx + (z - v) * dz) / q, 0, 1), d = 1 - Math.hypot(x - u - dx * t, z - v - dz * t) / 4; if (d > spur[j * NX + i]) spur[j * NX + i] = d; }

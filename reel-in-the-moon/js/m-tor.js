@@ -92,6 +92,8 @@ export const torBau = [null,
   },
 ];
 
+export const torteile = { maser, nass, pfahl, wickel, kette, dorn, basalt, P, fertig }; // Bausteine für die äußeren Gebiete
+
 // ---- Annahmekiste am Tor: von allen Seiten mit Bändern erreichbar
 export const kisteGeo = () => {
   const g = N(); for (const s of [0, 1, 2, 3]) { const a = s * PI / 2, m = new THREE.Matrix4().makeRotationY(a); for (let j = 0; j < 3; j++) g.add(latte([-0.98, 0.22 + j * 0.4, 1.0], [0.98, 0.22 + j * 0.4, 1.0], 0.12, 0.38, { k: 1, r: 0.04 }), ton(['#2fa79a', '#35b5a6', '#2a978d'][j], 0, 0, 0), { m, k: K.holz, mal: maser('#14635f', '#aef0e2') }); g.add(latte([-1.0, 0, 1.0], [-1.0, 1.5, 1.0], 0.26, 0.26, { k: 2, r: 0.06 }), '#ffc53d', { m, k: K.lack, top: '#ffe48c' }); g.add(strang([[-0.5, 1.42, 1.08], [0, 1.52, 1.12], [0.5, 1.42, 1.08]], 0.05, { n: 8, rs: 7 }), '#e8c98a', { m, k: K.stoff }); }

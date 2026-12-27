@@ -28,7 +28,7 @@ export function baueGrenzen(wege, hindernisse) {
   const L = gebiete, S = B.step; for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) L[j * NX + i] = regionAt(B.x0 + i * S, B.z0 + j * S);
   // Schnittpunkte der Grenze mit den Rasterkanten, durch Halbieren genau bestimmt
   const P = [], kn = new Map(), punkt = (i, j, q) => { const k = (j * NX + i) * 2 + q; if (kn.has(k)) return kn.get(k); const a = L[j * NX + i], x = B.x0 + i * S, z = B.z0 + j * S; let u = 0, v = S; for (let n = 0; n < 9; n++) { const m = (u + v) / 2; if (regionAt(q ? x : x + m, q ? z + m : z) === a) u = m; else v = m; } const m = (u + v) / 2; kn.set(k, P.length); P.push([q ? x : x + m, q ? z + m : z]); return P.length - 1; };
-  const kanten = new Map(), verbinde = (a, b, u, v) => { const k = Math.min(u, v) * 8 + Math.max(u, v); if (!kanten.has(k)) kanten.set(k, []); kanten.get(k).push([a, b]); };
+  const kanten = new Map(), verbinde = (a, b, u, v) => { const k = Math.min(u, v) * 16 + Math.max(u, v); if (!kanten.has(k)) kanten.set(k, []); kanten.get(k).push([a, b]); };
   for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) {
     const a = L[j * NX + i], b = L[j * NX + i + 1], c = L[(j + 1) * NX + i + 1], d = L[(j + 1) * NX + i]; if (a === b && b === c && c === d) continue; const s = [];
     if (a !== b) s.push([punkt(i, j, 0), a, b]); if (b !== c) s.push([punkt(i + 1, j, 1), b, c]); if (d !== c) s.push([punkt(i, j + 1, 0), d, c]); if (a !== d) s.push([punkt(i, j, 1), a, d]);
@@ -37,7 +37,7 @@ export function baueGrenzen(wege, hindernisse) {
   // Kanten zu Linien fädeln und in gleich lange Wandstücke teilen
   let linie = 0;
   for (const [k, l] of [...kanten].sort((a, b) => a[0] - b[0])) {
-    const a = k >> 3, r = k & 7, nb = new Map(); l.forEach((e, i) => { for (const n of e) { if (!nb.has(n)) nb.set(n, []); nb.get(n).push(i); } }); const weg = new Uint8Array(l.length);
+    const a = k >> 4, r = k & 15, nb = new Map(); l.forEach((e, i) => { for (const n of e) { if (!nb.has(n)) nb.set(n, []); nb.get(n).push(i); } }); const weg = new Uint8Array(l.length);
     const lauf = s => { const o = [s]; for (let n = s; ;) { const e = nb.get(n).find(i => !weg[i]); if (e === undefined) break; weg[e] = 1; n = l[e][0] === n ? l[e][1] : l[e][0]; o.push(n); if (nb.get(n).length !== 2) break; } return o; };
     const los = []; for (const [n, e] of nb) if (e.length !== 2) for (let i = 0; i < e.length; i++) { const o = lauf(n); if (o.length > 1) los.push(o); } for (let i = 0; i < l.length; i++) if (!weg[i]) los.push(lauf(l[i][0]));
     for (const o of los) {
@@ -59,7 +59,7 @@ export function baueGrenzen(wege, hindernisse) {
       for (let v = -2; v <= 2; v++) { const c = reihe.slice(ib + v - 3, ib + v + 4); if (c.length < 7) continue; const a = c[0], b = c[6], X = b.x1 - a.x0, Z = b.z1 - a.z0, m = Math.hypot(X, Z), u = Math.max(...c.map(p => Math.abs((p.x - a.x0) * Z - (p.z - a.z0) * X) / m)) + Math.abs(v) * 0.25; if (u < lb) { lb = u; l = c; } }
       const p0 = [l[0].x0, l[0].z0], p1 = [l[l.length - 1].x1, l[l.length - 1].z1], mx = (p0[0] + p1[0]) / 2, mz = (p0[1] + p1[1]) / 2, dx = p1[0] - p0[0], dz = p1[1] - p0[1], len = Math.hypot(dx, dz);
       let nx = -dz / len, nz = dx / len; let f = 0; for (const d of [3, 5, 8]) f += (regionAt(mx + nx * d, mz + nz * d) === r) - (regionAt(mx - nx * d, mz - nz * d) === r); if (f < 0) { nx = -nx; nz = -nz; }
-      const T = { nr: tore.length, r, a, haupt: k === r - 1 && !TOR[r], weg: k, x: mx, z: mz, yaw: Math.atan2(nx, nz), l: len, p0, p1, nx, nz, pfosten: [-1, 1].map(s => [mx + dx * s * 0.4513, mz + dz * s * 0.4513]), beule: Math.max(...l.map(p => Math.abs((p.x - mx) * nx + (p.z - mz) * nz))) };
+      const T = { nr: tore.length, r, a, haupt: w.haupt === r && !TOR[r], weg: k, x: mx, z: mz, yaw: Math.atan2(nx, nz), l: len, p0, p1, nx, nz, pfosten: [-1, 1].map(s => [mx + dx * s * 0.4513, mz + dz * s * 0.4513]), beule: Math.max(...l.map(p => Math.abs((p.x - mx) * nx + (p.z - mz) * nz))) };
       for (const p of l) p.tor = T.nr; tore.push(T); if (T.haupt) TOR[r] = T;
     }
   });

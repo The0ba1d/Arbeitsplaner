@@ -17,7 +17,7 @@ import { hole, sichere, vergiss } from './wolke.js';
 const KEY = 'ebbe-und-fund-v1', $ = ui.$;
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const write = s => { s.stand = Date.now(); const t = JSON.stringify(s); try { localStorage.setItem(KEY, t); } catch { /* privat surfen: dann eben ohne */ } sichere(t); };
-const valid = s => { if (!s || s.v !== 1 || typeof s.money !== 'number') return null; const f = freshState(); const tor = s.tor ?? Math.min(5, s.moon || 0); return { ...f, ...s, tor, lager: s.lager || {}, stat: { ...f.stat, ...s.stat } }; };
+const valid = s => { if (!s || s.v !== 1 || typeof s.money !== 'number') return null; const f = freshState(); const tor = s.tor ?? Math.min(5, s.moon || 0); const alt = !s.karte; return { ...f, ...s, karte: 2, quest: alt ? Math.min(s.quest || 0, 16) : s.quest, tor, lager: s.lager || {}, stat: { ...f.stat, ...s.stat } }; };
 const parseCode = c => { try { return valid(JSON.parse(decodeURIComponent(escape(atob(c.trim()))))); } catch { return null; } };
 let g, frozen = false, net = null, fixed;
 const save = () => { if (g && !frozen && !g.guest && g.mode !== 'title') write(g.serialize()); };

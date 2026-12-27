@@ -14,9 +14,23 @@ export const REGIONS = [
     level: -25.8, cost: 1.2e7, sand: '#b3a79b', sand2: '#8d8a8d', fog: '#d3dfe8' },
   { id: 'tiefe', name: 'Leuchttiefe', sub: 'Wo das Meer sein Licht versteckt', x: 200, z: -360, r: 95, h: -31, amp: 2.0,
     level: -36.5, cost: 7e8, sand: '#a596cc', sand2: '#8375b4', fog: '#b7a7f0' },
+  { id: 'salz', name: 'Salzterrassen', sub: 'Weiße Stufen, rosa Becken', x: 430, z: -430, r: 130, h: -40.5, amp: 0.7,
+    level: -44.5, cost: 6e10, sand: '#fdeeee', sand2: '#f4c9d2', wz: [478, -390, 17, 0.8], fog: '#ffe6ec' },
+  { id: 'glut', name: 'Glutschlote', sub: 'Warm von unten, gemütlich von oben', x: 440, z: -715, r: 140, h: -48, amp: 1.5,
+    level: -52.3, cost: 4.5e12, sand: '#8b7476', sand2: '#66505c', wz: [492, -768, 9, 0], fog: '#ffcdae' },
+  { id: 'eis', name: 'Eiswellen', sub: 'Eine Brandung, die nie zu Ende ging', x: 150, z: -665, r: 140, h: -55.6, amp: 1.1,
+    level: -59.8, cost: 3.5e14, sand: '#e4f2fd', sand2: '#b5d9f0', wz: [150, -738, 22, 0], fog: '#e0f3ff' },
+  { id: 'stadt', name: 'Versunkene Stadt', sub: 'Die Straßen erinnern sich noch', x: -155, z: -545, r: 150, h: -63, amp: 0.7,
+    level: -67, cost: 2.8e16, sand: '#ecd9ae', sand2: '#cfae82', wz: [-208, -602, 27, 0.7], fog: '#ffeac4' },
+  { id: 'wal', name: 'Walgrund', sub: 'Wo die Riesen träumen', x: -450, z: -420, r: 155, h: -70.5, amp: 1.5,
+    level: -75, cost: 2.2e18, sand: '#cbd6da', sand2: '#97adbd', wz: [-505, -362, 28, 0.6], fog: '#c9e0ee' },
+  { id: 'mond', name: 'Mondgarten', sub: 'Näher kommt man nicht heran', x: -430, z: -755, r: 165, h: -78.5, amp: 1.2,
+    level: -83, cost: 1.8e20, sand: '#d3cdf2', sand2: '#a09fdc', wz: [-430, -824, 26, 0], fog: '#cdd0ff' },
 ];
+// wz: Platz des Wahrzeichens [x, z, Radius, Drehung], dort ist der Boden eben und nichts anderes steht im Weg
+export const LETZTES = REGIONS.length - 1, ALT = 6; // letztes Gebiet; so viele hatte die Karte vor dem Ausbau
 
-export const FULLMOON_COST = 6e10;
+export const FULLMOON_COST = 1.5e22;
 
 // Fundstücke. region = Heimatgebiet, w = Häufigkeit, hp = Zähigkeit
 export const ITEMS = [
@@ -33,8 +47,22 @@ export const ITEMS = [
   { id: 'kristall', name: 'Leuchtkristall', viele: 'Leuchtkristalle', region: 5, v: 17000, hp: 85, w: 3 },
   { id: 'mondstein', name: 'Mondstein', viele: 'Mondsteine', region: 5, v: 50000, hp: 130, w: 1.3 },
   { id: 'gold', name: 'Goldmuschel', region: -1, v: 0, hp: 0.5, w: 0 }, // nur bei Springflut
+  // Neue Waren immer hinten anhängen: Spielstände merken sich die Nummer
+  { id: 'salzrose', name: 'Salzrose', viele: 'Salzrosen', region: 6, v: 125000, hp: 200, w: 3 },
+  { id: 'buddel', name: 'Buddelschiff', viele: 'Buddelschiffe', region: 6, v: 360000, hp: 300, w: 1.3 },
+  { id: 'obsidian', name: 'Obsidian', region: 7, v: 900000, hp: 480, w: 3 },
+  { id: 'opal', name: 'Feueropal', viele: 'Feueropale', region: 7, v: 2.6e6, hp: 720, w: 1.3 },
+  { id: 'eisblume', name: 'Eisblume', viele: 'Eisblumen', region: 8, v: 6.5e6, hp: 1150, w: 3 },
+  { id: 'schneekugel', name: 'Schneekugel', viele: 'Schneekugeln', region: 8, v: 1.9e7, hp: 1700, w: 1.3 },
+  { id: 'amphore', name: 'Amphore', viele: 'Amphoren', region: 9, v: 4.8e7, hp: 2750, w: 3 },
+  { id: 'maske', name: 'Goldmaske', viele: 'Goldmasken', region: 9, v: 1.4e8, hp: 4100, w: 1.2 },
+  { id: 'ambra', name: 'Ambra', region: 10, v: 3.5e8, hp: 6600, w: 3 },
+  { id: 'horn', name: 'Muschelhorn', viele: 'Muschelhörner', region: 10, v: 1e9, hp: 9900, w: 1.3 },
+  { id: 'mondblume', name: 'Mondblume', viele: 'Mondblumen', region: 11, v: 2.5e9, hp: 16000, w: 3 },
+  { id: 'schnuppe', name: 'Sternschnuppe', viele: 'Sternschnuppen', region: 11, v: 7.5e9, hp: 24000, w: 1.2 },
 ];
 export const IT = Object.fromEntries(ITEMS.map((d, i) => [d.id, i]));
+export const ware = REGIONS.map((_, r) => ITEMS.flatMap((d, i) => d.region === r ? [i] : [])); // Nummern der beiden Waren je Gebiet
 export const GOLD = IT.gold;
 
 export const TOOLS = [
@@ -54,14 +82,14 @@ export const VEHICLES = [
 ];
 
 export const UPGRADES = [
-  { id: 'tasche', name: 'Größerer Rucksack', desc: 'Mehr Platz für Fundstücke', base: 20, mul: 1.55, max: 30, eff: l => 20 * Math.pow(1.21, l) + l * 6, fmt: v => tx('{0} Plätze', Math.floor(v)) },
+  { id: 'tasche', name: 'Größerer Rucksack', desc: 'Mehr Platz für Fundstücke', base: 20, mul: 1.55, max: 50, eff: l => 20 * Math.pow(1.21, l) + l * 6, fmt: v => tx('{0} Plätze', Math.floor(v)) },
   { id: 'stiefel', name: 'Gummistiefel', desc: 'Schneller zu Fuß und am Steuer', base: 35, mul: 1.9, max: 12, eff: l => 1 + l * 0.07, fmt: v => tx('+{0} % Tempo', Math.round((v - 1) * 100)) },
-  { id: 'kraft', name: 'Kräftige Pfoten', desc: 'Fundstücke lösen sich schneller', base: 30, mul: 1.62, max: 30, eff: l => Math.pow(1.17, l), fmt: v => '×' + dez(v.toFixed(2)) },
+  { id: 'kraft', name: 'Kräftige Pfoten', desc: 'Fundstücke lösen sich schneller', base: 30, mul: 1.62, max: 60, eff: l => Math.pow(1.17, l), fmt: v => '×' + dez(v.toFixed(2)) },
   { id: 'weite', name: 'Langer Arm', desc: 'Größerer Sammelkreis', base: 70, mul: 2.3, max: 12, eff: l => 1 + l * 0.04, fmt: v => tx('+{0} % Radius', Math.round((v - 1) * 100)) },
-  { id: 'handel', name: 'Handelsgeschick', desc: 'Der Markt zahlt besser', base: 120, mul: 1.95, max: 25, eff: l => 1 + l * 0.12, fmt: v => tx('+{0} % Preis', Math.round((v - 1) * 100)) },
+  { id: 'handel', name: 'Handelsgeschick', desc: 'Der Markt zahlt besser', base: 120, mul: 1.95, max: 45, eff: l => 1 + l * 0.12, fmt: v => tx('+{0} % Preis', Math.round((v - 1) * 100)) },
   { id: 'flut', name: 'Reiche Strömung', desc: 'Neues wird schneller angespült', base: 90, mul: 2.1, max: 12, eff: l => 1 + l * 0.2, fmt: v => tx('+{0} % Nachschub', Math.round((v - 1) * 100)) },
   { id: 'band', name: 'Schnelle Bänder', desc: 'Förderbänder laufen flotter', base: 200, mul: 2.2, max: 12, region: 1, eff: l => 1 + l * 0.16, fmt: v => tx('+{0} % Tempo', Math.round((v - 1) * 100)) },
-  { id: 'sammler', name: 'Fleißige Sammler', desc: 'Sammler graben mehr aus', base: 350, mul: 1.95, max: 24, region: 1, eff: l => Math.pow(1.18, l), fmt: v => tx('×{0} Ausbeute', dez(v.toFixed(2))) },
+  { id: 'sammler', name: 'Fleißige Sammler', desc: 'Sammler graben mehr aus', base: 350, mul: 1.95, max: 60, region: 1, eff: l => Math.pow(1.18, l), fmt: v => tx('×{0} Ausbeute', dez(v.toFixed(2))) },
 ];
 
 // Bauteile. Jedes Bauteil ist ein Feld, durch das Ware laufen kann.
@@ -100,6 +128,24 @@ export const FINDS = [
   { r: 5, name: 'Glühende Laterne', text: 'Brennt seit hundert Jahren und findet das völlig normal.' },
   { r: 5, name: 'Letzte Flaschenpost', text: '„Du hast es bis hierher geschafft. Schau mal nach oben. Er freut sich.“' },
   { r: 5, name: 'Mondsplitter', text: 'Warm. Und ein kleines bisschen schwerelos.' },
+  { r: 6, name: 'Salzstreuer „Moby“', text: 'Leer. Bei der Aussicht ist das fast frech.' },
+  { r: 6, name: 'Rosa Badeente', text: 'Sie war einmal gelb und hat sich dann angepasst.' },
+  { r: 6, name: 'Vierte Flaschenpost', text: '„Ich dachte, hier wäre Schluss. Aber das Seil hatte noch Meter.“' },
+  { r: 7, name: 'Verkohltes Kochbuch', text: 'Das Kapitel „Gut durch“ ist besonders überzeugend.' },
+  { r: 7, name: 'Teekessel', text: 'Pfeift seit Jahren. Niemand kam zum Tee.' },
+  { r: 7, name: 'Drachenschuppe', text: 'Oder ein Dachziegel. Bleiben wir bei Drachenschuppe.' },
+  { r: 8, name: 'Einzelner Fäustling', text: 'An der Schnur hängt noch das Versprechen, ihn nicht zu verlieren.' },
+  { r: 8, name: 'Eingefrorene Welle', text: 'Passt in eine Pfote und will immer noch ans Ufer.' },
+  { r: 8, name: 'Fünfte Flaschenpost', text: '„Zieh dich warm an. Und zieh weiter.“' },
+  { r: 9, name: 'Stadtschlüssel', text: 'Die Tür dazu fehlt. Die Einladung gilt trotzdem.' },
+  { r: 9, name: 'Straßenschild „Am Markt 1“', text: 'Auch hier hat also jemand Fisch verkauft.' },
+  { r: 9, name: 'Sonnenuhr', text: 'War unter Wasser meistens der Meinung, es sei Nacht.' },
+  { r: 10, name: 'Stimmgabel der Wale', text: 'Der Ton ist so tief, dass man ihn mit dem Bauch hört.' },
+  { r: 10, name: 'Schlaflied, Strophe 7', text: 'Die ersten sechs dauern je einen Winter.' },
+  { r: 10, name: 'Sechste Flaschenpost', text: '„Sie schlafen nur. Geh leise, bau leise, sing ruhig mit.“' },
+  { r: 11, name: 'Gießkanne', text: 'Halb voll mit Mondlicht. Jemand kommt bestimmt wieder.' },
+  { r: 11, name: 'Fußabdruck', text: 'Größe 41. Beide Stiefel.' },
+  { r: 11, name: 'Allerletzte Flaschenpost', text: '„Jetzt weißt du, wer am anderen Ende gezogen hat.“' },
 ];
 export const FIND_BONUS = 0.04;
 
@@ -113,6 +159,12 @@ export const TORE = [null,
   { name: 'Kelpvorhang', waren: { 4: 800, 5: 350 }, auf: 'Der Vorhang geht auf', sub: 'Der Weg in den Kelpwald ist frei' },
   { name: 'Schiffsrumpf', waren: { 6: 5000, 7: 2200 }, auf: 'Die Ankerkette ist gerissen', sub: 'Der Weg in den Wrackfriedhof ist frei' },
   { name: 'Nebelwand', waren: { 8: 20000, 9: 8000 }, auf: 'Der Nebel weicht', sub: 'Der Weg in die Leuchttiefe ist frei' },
+  { name: 'Salzwehr', waren: { 10: 60000, 11: 25000 }, auf: 'Das Salzwehr löst sich auf', sub: 'Der Weg in die Salzterrassen ist frei' },
+  { name: 'Basaltpforte', waren: { 13: 150000, 14: 60000 }, auf: 'Die Glut öffnet die Pforte', sub: 'Der Weg zu den Glutschloten ist frei' },
+  { name: 'Eisriegel', waren: { 15: 400000, 16: 160000 }, auf: 'Das Eis gibt nach', sub: 'Der Weg zu den Eiswellen ist frei' },
+  { name: 'Stadttor', waren: { 17: 1e6, 18: 4e5 }, auf: 'Die Stadt öffnet ihr Tor', sub: 'Der Weg in die Versunkene Stadt ist frei' },
+  { name: 'Walrippen', waren: { 19: 2.5e6, 20: 1e6 }, auf: 'Die Riesen machen Platz', sub: 'Der Weg in den Walgrund ist frei' },
+  { name: 'Mondpforte', waren: { 21: 6e6, 22: 2.4e6 }, auf: 'Die Mondpforte erwacht', sub: 'Der Weg in den Mondgarten ist frei' },
 ];
 
 // Ziele. check(s, g) → [ist, soll]
@@ -133,7 +185,13 @@ export const QUESTS = [
   { t: 'Leg den Wrackfriedhof frei', d: 'Hinter dem alten Schiffsrumpf ragen schon Masten auf.', at: 'winde', reward: 6e5, c: s => [s.tor, 4] },
   { t: 'Steig in den Krabbler', d: 'Man gewöhnt sich an das Klappern.', at: 'garage', reward: 1.5e6, c: (s, g) => [g.rides().includes('krabbler') ? 1 : 0, 1] },
   { t: 'Leg die Leuchttiefe frei', d: 'Der letzte Vorhang des Meeres ist aus Nebel.', at: 'winde', reward: 5e7, c: s => [s.tor, 5] },
-  { t: 'Finde alle 18 besonderen Funde', d: 'Das Fundbuch zeigt, wo noch etwas fehlt.', at: null, reward: 1e9, c: s => [s.finds.length, 18] },
+  { t: 'Leg die Salzterrassen frei', d: 'Hinter der Leuchttiefe geht das Meer noch viel weiter.', at: 'winde', reward: 5e9, c: s => [s.tor, 6] },
+  { t: 'Leg die Glutschlote frei', d: 'Die Basaltpforte im Norden öffnet sich für Salzrosen und Buddelschiffe.', at: 'winde', reward: 4e11, c: s => [s.tor, 7] },
+  { t: 'Leg die Eiswellen frei', d: 'Bring etwas Glut mit: Obsidian und Feueropale.', at: 'winde', reward: 3e13, c: s => [s.tor, 8] },
+  { t: 'Leg die Versunkene Stadt frei', d: 'Jemand hat das Stadttor abgeschlossen und den Schlüssel verlegt.', at: 'winde', reward: 2e15, c: s => [s.tor, 9] },
+  { t: 'Leg den Walgrund frei', d: 'Weit im Westen liegen die Rippen der Riesen.', at: 'winde', reward: 2e17, c: s => [s.tor, 10] },
+  { t: 'Leg den Mondgarten frei', d: 'Der Mond ist jetzt so nah, dass er fast den Boden berührt.', at: 'winde', reward: 2e19, c: s => [s.tor, 11] },
+  { t: 'Finde alle 36 besonderen Funde', d: 'Das Fundbuch zeigt, wo noch etwas fehlt.', at: null, reward: 1e21, c: s => [s.finds.length, 36] },
   { t: 'Bring den Großen Vollmond', d: 'Alles beginnt von vorn, nur schöner.', at: 'winde', reward: 0, c: s => [s.pearls, 1] },
 ];
 
@@ -144,7 +202,7 @@ export function fmt(n) {
   if (n < 0) return '-' + fmt(-n);
   if (n < 10 && n % 1 > 0.05) return dez(n.toFixed(1));
   if (n < 1e5) return Math.floor(n).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US');
-  const u = lang === 'de' ? [[1e15, ' Brd.'], [1e12, ' Bio.'], [1e9, ' Mrd.'], [1e6, ' Mio.'], [1e3, ' Tsd.']] : [[1e15, 'Qa'], [1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
+  const u = lang === 'de' ? [[1e24, ' Quadr.'], [1e21, ' Trd.'], [1e18, ' Trio.'], [1e15, ' Brd.'], [1e12, ' Bio.'], [1e9, ' Mrd.'], [1e6, ' Mio.'], [1e3, ' Tsd.']] : [[1e24, 'Sp'], [1e21, 'Sx'], [1e18, 'Qi'], [1e15, 'Qa'], [1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
   for (const [k, s] of u) if (n >= k) {
     const v = n / k;
     return dez(v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : Math.floor(v)) + s;

@@ -1,11 +1,13 @@
 // Bewuchs, Steine, Pfützen und Fundstellen in der Landschaft.
 import * as THREE from 'three';
-import { REGIONS } from './data.js';
+import { REGIONS, ALT } from './data.js';
 import { B, CELL, height, altHoehe, regionAt, randomSpot, SPOTS, FIND_POS, PLACES } from './world.js';
 import { baueWege, wege, wegNah } from './weg.js';
 import { baueGrenzen, teile, tore, wandNah, HOCH } from './grenze.js';
 import { clamp, lerp, smooth, fbm, noise, rng, TAU } from './util.js';
 import * as M from './models.js';
+import { GROSS_A, WZ_A, bewuchsA } from './gebiet-a.js';
+import { GROSS_B, WZ_B, bewuchsB } from './gebiet-b.js';
 import { U, scene, camera, clay, quality, sun, NOISE } from './gfx.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler();
@@ -124,7 +126,7 @@ const swirlMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
   }` });
 
 export function buildDecor() {
-  const r = rng(99), D = M.decoGeo;
+  let r = rng(99); const D = M.decoGeo;
   for (const k in PLACES) obstacles.push({ x: PLACES[k].x, z: PLACES[k].z, r: PLACES[k].solid });
   const free = (x, z, pad) => !SPOTS.some(s => Math.hypot(s.x - x, s.z - z) < s.r + pad) && !FIND_POS.some(s => Math.hypot(s.x - x, s.z - z) < 2 + pad) && Math.hypot(x - 10, z + 4) > 30 && !obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + pad);
   const alle = {}, sorte = (n, o) => alle[n + !!o.sicht] ??= new Sorte(n, o); // fester und loser Bestand getrennt, nur der lose dünnt aus
@@ -135,10 +137,10 @@ export function buildDecor() {
     for (let t = 0; list.length < n && t < n * 12; t++) {
       let p;
       if (o.clump && list.length % o.clump) p = [cx + (r() - 0.5) * (o.spread || 9), cz + (r() - 0.5) * (o.spread || 9)];
-      else { p = randomSpot(region, r, REGIONS[region].level + (o.min ?? 0.4), o.pad || 1.04, true); if (!p) continue; cx = p[0]; cz = p[1]; }
+      else { p = randomSpot(region, r, REGIONS[region].level + (o.min ?? 0.4), o.pad || 1.04, region < ALT); if (!p || (region >= ALT && amWz(region, p, (o.solid || 0.6) + 2))) continue; cx = p[0]; cz = p[1]; }
       if (!free(p[0], p[1], o.solid || 0.6)) continue;
       const s = lerp(o.s?.[0] ?? 0.8, o.s?.[1] ?? 1.3, r()), y = height(p[0], p[1]);
-      if (o.minH && altHoehe(p[0], p[1]) < o.minH) continue;
+      if (o.minH && (region < ALT ? altHoehe : height)(p[0], p[1]) < o.minH) continue;
       list.push([p[0], y - (o.sink || 0.05) * s, p[1], s, r() * TAU, (r() - 0.5) * (o.tilt || 0.12)]);
       let ob = null; if (o.solid) obstacles.push(ob = { x: p[0], z: p[1], r: o.solid * s });
       list[list.length - 1].ob = ob;
@@ -158,12 +160,16 @@ export function buildDecor() {
   place('wreck', 4, 9, { s: [0.95, 1.5], solid: 4.2, tilt: 0.3, sink: 0.6, pad: 0.85, rund: 9, fein: 1.6 }); place('anchor', 4, 18, { s: [0.8, 1.7], tilt: 0.9, sink: 0.4, rund: 2.8 }); place('container', 4, 22, { clump: 2, s: [0.9, 1.15], solid: 2.6, tilt: 0.35, sink: 0.4, rund: 5, farben: ['#e88a5c', '#e88a5c', '#4fa39c', '#d9b04e', '#5b86b8'] }); place('barrel', 4, 90, { clump: 5, spread: 5, tilt: 0.5, rund: 2 }); place('rock', 4, 60, { s: [0.7, 2.2], rund: 3.2, neig: 0.8, farben: ['#aeb2bc'] }); place('fern', 4, 60, { clump: 4, s: [0.6, 1.1], sway: 0.05, rund: 2, farben: ['#c9b87a'] });
   place('shroom', 5, 85, { clump: 3, spread: 13, s: [0.7, 2.6], solid: 0.4, rund: 2.2 }); place('spire', 5, 70, { clump: 3, spread: 16, s: [0.8, 2.6], solid: 1.0, rund: 2.8 }); place('glowgrass', 5, 300, { clump: 9, s: [0.8, 1.7], sway: 0.05, rund: 1.6 }); place('rock', 5, 30, { s: [0.6, 1.6], rund: 3, neig: 0.8, farben: ['#a795dc'] });
   { const x = 192, z = -352, S = sorte('whale', { fein: 1.6 }); S.dazu(x, height(x, z) - 0.2, z, _q.setFromAxisAngle(_up, 0.7), 1.25, 1.25, 1.25, 1, 1, 1); for (const [a, b, c] of [[0, 0, 8], [6, 9, 8], [12, 18, 8], [-6, -10, 6]]) stempel(x + a, z + b, c); }
+  // Äußere Gebiete: eigene Zufallsfolge. Neue Hindernisse immer hier anhängen, nie dazwischen
+  r = rng(4242); for (const w of [...WZ_A, ...WZ_B]) { const R = REGIONS[w.r], [x, z, , a] = R.wz, S = sorte(w.name, { fein: 2.2 }); S.dazu(x, height(x, z) + (w.y ?? -0.1), z, _q.setFromAxisAngle(_up, a), 1, 1, 1, 1, 1, 1); for (const [u, v, d] of w.fest) { const o = { x: x + u * Math.cos(a) + v * Math.sin(a), z: z - u * Math.sin(a) + v * Math.cos(a), r: d }; obstacles.push(o); stempel(o.x, o.z, d + 3); } }
+  for (const g of [...GROSS_A, ...GROSS_B]) place(...g);
   baueWege([...obstacles, ...KRAM.map(k => ({ x: k[0], z: k[1], r: k[2] }))]); baueGrenzen(wege, obstacles); waende(sorte); laternen(sorte); bewuchs(sorte); for (const s of sorten) s.fertig(); bestand.neu = true; scene.add(bestand);
   priele(); strudel();
   for (const T of tore) for (let a = -6; a <= 6; a += 2) for (let b = -5; b <= 5; b += 2.5) clearDeco(T.x + T.nz * a + T.nx * b, T.z - T.nx * a + T.nz * b); // Durchfahrten freihalten
 }
 
 // Wandstücke auf den Gebietsgrenzen. Wo ein Band durch eine offene Grenze führt, bekommt die Wand eine Lücke
+const amWz = (r, p, d) => { const w = REGIONS[r].wz; return Math.hypot(p[0] - w[0], p[1] - w[1]) < w[2] + d; };
 function waende(sorte) {
   const r = rng(717); for (const p of teile) {
     if (p.tor >= 0) continue; const S = sorte('wand' + p.r, { wand: p.r, wind: p.r === 3 ? 0.022 : 0, fein: 0.75 }), s = regionAt(p.x + (p.z1 - p.z0), p.z - (p.x1 - p.x0)) === p.r ? 1 : -1, v = 0.93 + r() * 0.12, spiegel = r() < 0.5 && p.r !== 1 ? -1 : 1;
@@ -247,6 +253,7 @@ function bewuchs(sorte) {
   saeen('nadeln', 5, 260, (x, z) => naehe(x, z) * 0.8, { gruppe: 2, weite: 1.6, s: [0.5, 1.5], sicht: 160, schatten: true, platz: 0.1 }); saeen('flechte', 5, 620, (x, z) => naehe(x, z) ** 1.3 + linie(x, z, 0.028, 0.07) * 0.35, { gruppe: 5, weite: 1.8, s: [0.8, 2], sicht: 110 });
   saeen('rollfarn', 5, 380, (x, z) => naehe(x, z) ** 1.3 + linie(x, z, 0.028, 0.05) * 0.15, { wind: 0.05, gruppe: 5, weite: 1.7, s: [0.8, 1.9], sicht: 120 }); saeen('pilzchen', 5, 460, (x, z) => naehe(x, z) ** 1.2, { gruppe: 5, weite: 1.5, s: [0.8, 1.9], sicht: 110 });
   saeen('moosblau', 5, 620, (x, z) => naehe(x, z) ** 1.3, { gruppe: 6, weite: 1.7, s: [0.7, 1.9], sicht: 95  }); saeen('sporen', 5, 170, (x, z) => 0.1 + naehe(x, z), { wind: 0.05, gruppe: 1, s: [0.8, 1.6], sicht: 150, neig: 0 });
+  const hilfe = { saeen, naehe, linie, ruhe, fbm, noise, smooth, wz: (i, x, z) => Math.hypot(x - REGIONS[i].wz[0], z - REGIONS[i].wz[1]) }; bewuchsA(hilfe); bewuchsB(hilfe);
 }
 
 // Laternen links und rechts am Weg, damit man auch nachts von Gebiet zu Gebiet findet

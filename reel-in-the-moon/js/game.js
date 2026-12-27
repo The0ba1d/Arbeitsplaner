@@ -1,6 +1,6 @@
 // Spiellogik und alles, was sich in der Welt bewegt.
 import * as THREE from 'three';
-import { REGIONS, ITEMS, GOLD, TOOLS, VEHICLES, UPGRADES, BUILD, BD, COLLECTOR_RATE, SPOT_BONUS, FINDS, FIND_BONUS, QUESTS, TORE, FULLMOON_COST, COATS, fmt } from './data.js';
+import { REGIONS, LETZTES, ware, ITEMS, GOLD, TOOLS, VEHICLES, UPGRADES, BUILD, BD, COLLECTOR_RATE, SPOT_BONUS, FINDS, FIND_BONUS, QUESTS, TORE, FULLMOON_COST, COATS, fmt } from './data.js';
 import { tx } from './sprache.js';
 import { height, regionAt, randomSpot, SPOTS, FIND_POS, spotAt, PLACES, CELL, B } from './world.js';
 import { clamp, lerp, smooth, damp, angDamp, ease, TAU } from './util.js';
@@ -20,7 +20,7 @@ const DX = [0, 1, 0, -1], DZ = [1, 0, -1, 0], key = (cx, cz) => (cx + 1000) * 40
 const SP = 0.4, LEER = new THREE.BufferGeometry(), baue = o => o.traverse(m => { if (m.userData.f) m.geometry = m.userData.f(); });
 
 export function freshState() {
-  return { v: 1, money: 0, total: 0, allTime: 0, tool: 0, up: {}, vehicles: [], moon: 0, tor: 0, lager: {}, pearls: 0, finds: [], bag: {}, quest: 0, questDone: 0, orte: [0], stat: { collected: 0, sold: 0, beltSold: 0, refined: 0, byType: {} }, tiles: [], pos: [4, 8], day: 0.05, last: 0, beltIncome: 0, sound: true, quality: -1, playtime: 0 };
+  return { v: 1, karte: 2, money: 0, total: 0, allTime: 0, tool: 0, up: {}, vehicles: [], moon: 0, tor: 0, lager: {}, pearls: 0, finds: [], bag: {}, quest: 0, questDone: 0, orte: [0], stat: { collected: 0, sold: 0, beltSold: 0, refined: 0, byType: {} }, tiles: [], pos: [4, 8], day: 0.05, last: 0, beltIncome: 0, sound: true, quality: -1, playtime: 0 };
 }
 const pack = i => [i.t, i.m, i.f, i.n, +i.p.toFixed(2), i.from], unpack = a => ({ t: a[0], m: a[1], f: a[2], n: a[3], p: a[4], from: a[5] });
 const packItem = i => i.on ? [i.t, i.r, i.x, i.z] : [i.t, i.r];
@@ -50,7 +50,7 @@ export class Game {
     for (const id of this.s.vehicles) cap += VD[id].cap; // Ladefläche zählt immer mit
     this.v = { cap: Math.floor(cap), radius: T.radius * this.up('weite') * (v ? v.radius : 1), power: T.power * this.up('kraft') * (v ? v.power : 1), speed: 8.4 * this.up('stiefel') * (v ? v.speed : 1), price: this.up('handel') * (1 + this.s.finds.length * FIND_BONUS) * (1 + this.s.pearls * 0.5), belt: 1.15 * this.up('band'), coll: COLLECTOR_RATE * this.up('sammler') };
   }
-  itemValue(t) { if (t !== GOLD) return ITEMS[t].v; const k = this.s.tor * 2; return (ITEMS[k].v + ITEMS[k + 1].v) * 4; }
+  itemValue(t) { if (t !== GOLD) return ITEMS[t].v; const [a, b] = ware[this.s.tor]; return (ITEMS[a].v + ITEMS[b].v) * 4; }
   price(t) { return this.itemValue(t) * this.v.price; }
   income() { return this.inc.ema; }
   rides() { return [this, ...this.peers.values()].map(a => a.vehicle).filter(Boolean); }
@@ -64,9 +64,9 @@ export class Game {
   ride(id) { if (id && this.vehicle === id) id = null; this.vehicle = id; for (const k in this.vg) this.vg[k].visible = k === id; if (id) { this.burst(this.pos, 14, '#fff4dc'); this.vehPos = null; } this.calc(); hooks.refresh(); }
   toggleRide() { const l = this.s.vehicles; if (!l.length) { hooks.toast(tx('Noch kein Fahrzeug'), tx('In der Werkstatt gibt es den ersten Bollerwagen.')); return; } this.ride(this.vehicle ? null : (this.lastVeh && l.includes(this.lastVeh) ? this.lastVeh : l[l.length - 1])); if (this.vehicle) this.lastVeh = this.vehicle; }
   // ---- Mond
-  moonCost() { return this.s.moon < 5 ? REGIONS[this.s.moon + 1].cost : FULLMOON_COST; }
+  moonCost() { return this.s.moon < LETZTES ? REGIONS[this.s.moon + 1].cost : FULLMOON_COST; }
   windMoon() {
-    if (this.mode !== 'play' || this.s.moon >= 5) return false; if (this.s.moon > this.s.tor) { this.erstTor(); return false; } if (this.guest) return this.ask(this.moonCost(), 'moon'); if (!this.pay(this.moonCost())) return false;
+    if (this.mode !== 'play' || this.s.moon >= LETZTES) return false; if (this.s.moon > this.s.tor) { this.erstTor(); return false; } if (this.guest) return this.ask(this.moonCost(), 'moon'); if (!this.pay(this.moonCost())) return false;
     const n = this.items.length; this.s.moon++; this.mute = true; this.fillRegion(this.s.moon); this.mute = false; this.emit('m', this.s.moon, this.items.slice(n).map(packItem)); this.startCine(); return true;
   }
   startCine() {
@@ -74,7 +74,7 @@ export class Game {
   }
   // ---- Tore: Der Mond legt ein Gebiet trocken, das Tor dorthin öffnet sich erst für Ware aus dem Gebiet davor
   erstTor() { const T = TORE[this.s.moon]; if (!this.actor) play.no(); hooks.toast(tx('Erst das Tor, dann der Mond'), tx('{0}: Es fehlen noch {1}.', T.name, this.fehltText())); }
-  bedarf(r = this.s.tor + 1) { return r <= 5 && r > this.s.tor && r <= this.s.moon ? TORE[r].waren : null; } // was das nächste Tor gerade annimmt
+  bedarf(r = this.s.tor + 1) { return r <= LETZTES && r > this.s.tor && r <= this.s.moon ? TORE[r].waren : null; } // was das nächste Tor gerade annimmt
   fehlt(t) { const b = this.bedarf(); return b?.[t] ? Math.max(0, b[t] - (this.s.lager[t] || 0)) : 0; }
   fehltText() { return Object.keys(this.bedarf() || {}).filter(t => this.fehlt(t)).map(t => fmt(this.fehlt(t)) + ' ' + (this.fehlt(t) !== 1 && ITEMS[t].viele || ITEMS[t].name)).join(tx(' und ')); }
   liefere(t, n) { const m = Math.min(n, this.fehlt(t)); if (m > 0) this.s.lager[t] = (this.s.lager[t] || 0) + m; return m; }
@@ -82,11 +82,15 @@ export class Game {
     const r = this.s.tor + 1; this.s.tor = r; this.s.lager = {}; this.calc(); this.emit('o', r); this.startTor(r);
   }
   startTor(r) { this.setBuild(null); const T = TOR[r], v = 24, q = this.freieSeite(T); this.mode = 'cine'; this.vel.set(0, 0, 0); this.cine = { tor: r, t: 0, T, p0: camera.position.clone(), l0: this.cam.look.clone(), a: v3(T.x - T.nx * v + T.nz * q * 13, T.y + 11, T.z - T.nz * v - T.nx * q * 13), b: v3(T.x - T.nx * 15 + T.nz * q * 3, T.y + 6.5, T.z - T.nz * 15 - T.nx * q * 3) }; play.moon(); hooks.cine(true); }
+  reise(r) { // über die Karte in ein offenes Gebiet: hinter das Tor, in die Bucht zum Markt
+    if (this.mode !== 'play' || r > this.s.tor) return false; const T = TOR[r]; let z = [4, 8]; if (r) for (let d = 9; d < 40; d += 3) { const x = T.x + T.nx * d, y = T.z + T.nz * d; if (regionAt(x, y) === r && height(x, y) > this.level + 0.4 && !this.blocked(x, y)) { z = [x, y]; break; } if (d > 36) z = [REGIONS[r].x, REGIONS[r].z]; }
+    this.burst(this.pos, 16, '#ffffff'); this.pos.set(z[0], height(...z), z[1]); this.vel.set(0, 0, 0); if (r) this.yaw = Math.atan2(T.nx, T.nz); this.vehPos = null; this.camSnap = 0.01; this.beltDirty = true; this.cam.look.copy(this.pos); this.burst(this.pos, 20, '#fff4dc'); play.moon?.(); return true;
+  }
   freieSeite(T) { // Kamera auf die Seite, auf der weniger im Bild steht
     const w = s => obstacles.reduce((a, o) => { const v = -((o.x - T.x) * T.nx + (o.z - T.z) * T.nz), q = ((o.x - T.x) * T.nz - (o.z - T.z) * T.nx) * s; return a + (o.r > 0.9 && v > 1 && v < 28 && q > -4 && q < 16 ? o.r : 0); }, 0) + ((T.kiste[0] * CELL - T.x) * T.nz - (T.kiste[1] * CELL - T.z) * T.nx > 0 ? s : -s) * 0.1; return w(1) < w(-1) ? 1 : -1;
   }
   fullMoon() {
-    if (this.net || this.s.moon < 5 || this.s.tor < 5 || !this.pay(FULLMOON_COST)) return null; const o = this.s, n = freshState();
+    if (this.net || this.s.moon < LETZTES || this.s.tor < LETZTES || !this.pay(FULLMOON_COST)) return null; const o = this.s, n = freshState();
     Object.assign(n, { pearls: o.pearls + 1, finds: o.finds, allTime: o.allTime, sound: o.sound, quality: o.quality, playtime: o.playtime, quest: Math.min(o.quest, QUESTS.length), day: 0.6 }); if (o.quest >= QUESTS.length - 1) n.quest = QUESTS.length; return n;
   }
 
@@ -109,9 +113,9 @@ export class Game {
   initItems() { this.items = []; this.dead = []; this.grid = new Map(); this.bonus = []; this.gid = 0; if (this.snap) { this.snap.items.forEach(a => this.addItem(a)); this.snap.bonus.forEach(a => this.addGold(a)); } else for (let r = 0; r <= this.s.moon; r++) this.fillRegion(r); }
   addItem([t, r, x, z]) { const it = { t, r, x: 0, y: 0, z: 0, hp: 1, yaw: 0, born: 0, wob: 0, on: false, id: this.items.length }; this.items.push(it); if (x !== undefined) this.setItem(it, x, z); }
   addGold([gid, x, z]) { const it = { t: GOLD, r: this.gebiet(x, z), wob: 0, gid }; this.setItem(it, x, z); this.bonus.push(it); this.puff(x, height(x, z) + 0.4, z, 3, '#eafaff', 1.6); }
-  gk(x, z) { return ((x + 400) / 6 | 0) * 1000 + ((z + 600) / 6 | 0); }
+  gk(x, z) { return ((x - B.x0) / 6 + 20 | 0) * 1000 + ((z - B.z0) / 6 + 20 | 0); }
   fillRegion(r) {
-    const a = ITEMS.findIndex(d => d.region === r), tot = ITEMS[a].w + ITEMS[a + 1].w, n = [430, 620, 640, 660, 680, 700][r];
+    const a = ITEMS.findIndex(d => d.region === r), tot = ITEMS[a].w + ITEMS[a + 1].w, n = [430, 620, 640, 660, 680, 700][r] ?? 1000;
     let cx, cz, k = 0;
     for (let i = 0; i < n; i++) { const t = Math.random() * tot < ITEMS[a].w ? a : a + 1, it = { t, r, x: 0, y: 0, z: 0, hp: 1, yaw: 0, born: 0, wob: 0, on: false, id: this.items.length }; this.items.push(it); if (k-- > 0) { const x = cx + (Math.random() - 0.5) * 11, z = cz + (Math.random() - 0.5) * 11; if (this.okSpot(x, z, r)) { this.spawn(it, x, z); continue; } } this.spawn(it); if (it.on) { cx = it.x; cz = it.z; k = 2 + Math.random() * 5; } }
   }
@@ -296,7 +300,7 @@ export class Game {
     let { x, z } = this.input; const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; } const c = Math.cos(this.cam.yaw), s = Math.sin(this.cam.yaw), wx = x * c + z * s, wz = -x * s + z * c, sp = this.v.speed, k = this.vehicle ? (this.vehicle === 'gleiter' ? 2.2 : 4.5) : 11;
     this.vel.x = damp(this.vel.x, wx * sp, k, dt); this.vel.z = damp(this.vel.z, wz * sp, k, dt);
     const n = Math.max(1, Math.ceil(Math.max(sp, Math.hypot(this.vel.x, this.vel.z)) * dt / 0.4)); let hitW = 0; for (let i = 0; i < n; i++) { const nx = this.pos.x + this.vel.x * dt / n, nz = this.pos.z + this.vel.z * dt / n; const a = this.blocked(nx, nz); if (!a) { this.pos.x = nx; this.pos.z = nz; } else { hitW = Math.max(hitW, a); if (!this.blocked(nx, this.pos.z)) { this.pos.x = nx; this.vel.z *= 0.8; } else if (!this.blocked(this.pos.x, nz)) { this.pos.z = nz; this.vel.x *= 0.8; } else { this.vel.multiplyScalar(0.5); if (l > 0.1 && a !== 2) { const q = Math.sign(wx * this.vel.z - wz * this.vel.x) || 1, sx = this.pos.x - wz * q * dt * 4, sz = this.pos.z + wx * q * dt * 4; if (!this.blocked(sx, sz)) { this.pos.x = sx; this.pos.z = sz; } } break; } } }
-    if (hitW === 2 && l > 0.1 && this.time > (this.wetT || 0)) { this.wetT = this.time + 9; hooks.toast(tx('Hier ist das Meer noch zu tief'), tx(this.s.moon < 5 ? 'An der Mondwinde kannst du es weiter zurückziehen.' : 'Weiter draußen wohnt nur noch der Horizont.')); }
+    if (hitW === 2 && l > 0.1 && this.time > (this.wetT || 0)) { this.wetT = this.time + 9; hooks.toast(tx('Hier ist das Meer noch zu tief'), tx(this.s.moon < LETZTES ? 'An der Mondwinde kannst du es weiter zurückziehen.' : 'Weiter draußen wohnt nur noch der Horizont.')); }
     if (hitW === 3 && l > 0.1 && this.time > (this.torT || 0)) { this.torT = this.time + 9; const r = this.s.tor + 1; hooks.toast(tx('Hier geht es noch nicht weiter'), this.s.moon >= r ? tx('{0}: Es fehlen {1}. Die Kiste steht am Tor.', TORE[r].name, this.fehltText()) : tx('Zieh zuerst an der Mondwinde das Meer zurück.')); }
     const v = Math.hypot(this.vel.x, this.vel.z); this.moving = v; if (v > 0.4 && l > 0.05) this.yaw = angDamp(this.yaw, Math.atan2(this.vel.x, this.vel.z), this.vehicle && this.vehicle !== 'wagen' ? 6 : 13, dt);
     this.pos.y = damp(this.pos.y, this.groundY(this.pos.x, this.pos.z, this.vehicle), 16, dt);
@@ -344,7 +348,7 @@ export class Game {
   initAmbient() { this.tiere = tiere(); }
   tickAmbient(dt) { this.tiere(this, dt); }
   tickMoon() {
-    let el = lerp(0.34, 0.27, this.moonT / 5), az = 0.16; const k = this.moonT / 5, d = 900, r = lerp(62, 200, ease(clamp(k, 0, 1))); const ti = this.mode === 'title', f = ti ? 145 / r : 1; if (ti) { el = 0.13; az = camera.aspect < 0.8 ? 0.3 : 0.2; } if (this.cine && !this.cine.tor) { const q = this.cine, R = REGIONS[q.r], b = smooth(0, 1.4, q.t) * smooth(11, 9, q.t); az = lerp(az, Math.atan2(R.x - PLACES.turm.x, PLACES.turm.z - R.z) + 0.16, b); el = lerp(el, 0.07, b); } moon.position.set(camera.position.x + Math.sin(az) * Math.cos(el) * d, camera.position.y * 0.5 + 20 + Math.sin(el) * d, camera.position.z - Math.cos(az) * Math.cos(el) * d); moon.scale.setScalar(r * f); moon.ball.rotation.set(0.15, 2.4 + Math.sin(this.time * 0.05) * 0.15 + k, 0.1);
+    const k = this.moonT / 5, k2 = clamp((this.moonT - 5) / (LETZTES - 5), 0, 1); let el = lerp(0.34, 0.27, Math.min(k, 1)) + 0.05 * k2, az = 0.16; const d = 900, r = lerp(62, 200, ease(clamp(k, 0, 1))) + 150 * k2; const ti = this.mode === 'title', f = ti ? 145 / r : 1; if (ti) { el = 0.13; az = camera.aspect < 0.8 ? 0.3 : 0.2; } if (this.cine && !this.cine.tor) { const q = this.cine, R = REGIONS[q.r], b = smooth(0, 1.4, q.t) * smooth(11, 9, q.t); az = lerp(az, Math.atan2(R.x - PLACES.turm.x, PLACES.turm.z - R.z) + 0.16, b); el = lerp(el, 0.07, b); } moon.position.set(camera.position.x + Math.sin(az) * Math.cos(el) * d, camera.position.y * 0.5 + 20 + Math.sin(el) * d, camera.position.z - Math.cos(az) * Math.cos(el) * d); moon.scale.setScalar(r * f); moon.ball.rotation.set(0.15, 2.4 + Math.sin(this.time * 0.05) * 0.15 + k, 0.1);
     const A = _n.set(PLACES.turm.x, this.topY + 2.8, PLACES.turm.z).clone(), Bq = moon.position.clone().add(v3(0, -r * f * 0.93, r * 0.2)), n = 40, pt = t => { const u = Math.pow(t, 2.2); const p = v3().lerpVectors(A, Bq, u); p.y += -Math.sin(u * Math.PI) * 60 - Math.sin(Math.min(1, u * 8) * Math.PI) * 2 + Math.sin(this.time * 0.8 + t * 9) * 0.5 * t; if (!ti) { const b = p.y - this.level - 9; p.y += (Math.sqrt(b * b + 60) - b) / 2; } return p; }; // hängt durch, taucht aber nie ins Meer
     const vis = this.mode !== 'play' || Math.hypot(this.pos.x - A.x, this.pos.z - A.z) < 95; this.rope.visible = this.lan.visible = vis;
     let a = pt(0); for (let i = 0; vis && i < n; i++) { const b = pt((i + 1) / n), L = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5), th = 0.08 + Math.max(0, mid.distanceTo(camera.position) - 60) * 0.0011; _q.setFromUnitVectors(UPV, _p.copy(b).sub(a).normalize()); this.rope.setMatrixAt(i, _m.compose(mid, _q, _s.set(th, L, th))); if (i < 24) { const s = 0.42 + Math.max(0, mid.distanceTo(camera.position) - 80) * 0.0042; this.lan.setMatrixAt(i, _m.compose(mid.clone().add(v3(0, -s * 1.5, 0)), _q.identity(), _s.setScalar(s))); } a = b; } this.rope.instanceMatrix.needsUpdate = this.lan.instanceMatrix.needsUpdate = true;
@@ -422,12 +426,14 @@ export class Game {
     if (this.mode === 'title') { const a = Math.sin(this.time * 0.07); camera.position.set(-50 + a * 1.5, height(-46, 46) + 5.6, 63); const y = 0.2 + (portrait ? 0.14 : 0) + a * 0.012; camera.lookAt(camera.position.x + Math.sin(y) * 50, camera.position.y + (portrait ? 7 : 7.4), camera.position.z - Math.cos(y) * 50); c.look.set(0, 2, 0); return; }
     if (this.mode === 'cine' && this.cine.tor) { // das Tor geht auf: vor dem Tor heranfahren, danach zurück zu Ole
       const q = this.cine, T = q.T; q.t += dt; const t = q.t, e = ease(clamp(t / 1.6, 0, 1)); _p.lerpVectors(q.a, q.b, smooth(1.2, 6.2, t)); _p.y = Math.max(_p.y, height(_p.x, _p.z) + 3); camera.position.lerpVectors(q.p0, _p, e); c.look.lerpVectors(q.l0, _n.set(T.x + T.nx * smooth(3, 6, t) * 6, T.y + 4.6, T.z + T.nz * smooth(3, 6, t) * 6), e); camera.lookAt(c.look);
-      const sh = smooth(1.5, 2, t) * smooth(5.2, 4.4, t) * 0.08; camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; if (t > 1.5 && t < 5.2 && Math.random() < dt * 14) { const a = (Math.random() - 0.5) * 12; this.puff(T.x + T.nz * a, T.y + 0.4, T.z - T.nx * a, 2, ['', '#dff6ff', '#ffd2e4', '#cfe8a0', '#e8cfae', '#9fefff'][q.tor], 2); }
+      const sh = smooth(1.5, 2, t) * smooth(5.2, 4.4, t) * 0.08; camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh; if (t > 1.5 && t < 5.2 && Math.random() < dt * 14) { const a = (Math.random() - 0.5) * 12; this.puff(T.x + T.nz * a, T.y + 0.4, T.z - T.nx * a, 2, ['', '#dff6ff', '#ffd2e4', '#cfe8a0', '#e8cfae', '#9fefff', '#fff0f4', '#ffb27a', '#e6f6ff', '#f2dcae', '#dbe8ee', '#dcd6ff'][q.tor], 2); }
       if (t > 4.4 && !q.said) { q.said = true; play.quest(); hooks.region({ name: TORE[q.tor].auf, sub: TORE[q.tor].sub }, true); } if (t > 7) { this.mode = 'play'; this.cine = null; this.camSnap = 0.01; hooks.cine(false); hooks.refresh(); } return;
     }
     if (this.mode === 'cine') {
-      const q = this.cine; q.t += dt; const R = REGIONS[q.r], t = q.t, X = PLACES.turm.x, Z = PLACES.turm.z, dx = R.x - X, dz = R.z - Z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l; const m = smooth(1.6, 7.4, t); this.level = lerp(q.from, q.to, m); this.moonT = q.r - 1 + ease(clamp((t - 1) / 5.5, 0, 1)); this.drum.rotation.x += dt * smooth(0.8, 2, t) * smooth(7.6, 6.4, t) * 7;
-      const out = smooth(6.6, 9.6, t), px = X - ux * 34 + ux * out * l * 0.62 - uz * 10, pz = Z - uz * 34 + uz * out * l * 0.62 + ux * 10, py = lerp(this.topY + 11, R.level + 46, out); const into = ease(clamp(t / 1.7, 0, 1)); _p.set(px, py, pz); camera.position.lerpVectors(q.p0, _p, into); const look = v3(X + ux * 200, this.topY - 1, Z + uz * 200).lerp(v3(R.x, R.h, R.z), out); c.look.lerpVectors(q.l0, look, into); camera.lookAt(c.look); const sh = smooth(1, 2, t) * smooth(7, 6, t) * 0.12; camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh;
+      const q = this.cine; q.t += dt; const R = REGIONS[q.r], t = q.t, X = PLACES.turm.x, Z = PLACES.turm.z, dx = R.x - X, dz = R.z - Z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l; const m = smooth(1.6, 7.4, t), weit = q.r > 5; this.level = lerp(q.from, q.to, m); this.moonT = q.r - 1 + ease(clamp((t - 1) / 5.5, 0, 1)); this.drum.rotation.x += dt * smooth(0.8, 2, t) * smooth(7.6, 6.4, t) * 7;
+      const out = smooth(6.6, 9.6, t), px = X - ux * 34 + ux * out * l * 0.62 - uz * 10, pz = Z - uz * 34 + uz * out * l * 0.62 + ux * 10, py = lerp(this.topY + 11, R.level + 46, out); const into = ease(clamp(t / 1.7, 0, 1)); _p.set(px, py, pz); camera.position.lerpVectors(q.p0, _p, into); const look = v3(X + ux * 200, this.topY - 1, Z + uz * 200).lerp(v3(R.x, R.h, R.z), out); c.look.lerpVectors(q.l0, look, into);
+      if (weit && t > 6.9) { const a = smooth(6.9, 11.5, t) * 0.5 - 0.25, D = R.r * (1.25 - 0.3 * smooth(6.9, 11, t)), bx = -ux * Math.cos(a) + uz * Math.sin(a), bz = -uz * Math.cos(a) - ux * Math.sin(a); camera.position.set(R.x + bx * D, 0, R.z + bz * D); camera.position.y = Math.max(R.level + 44, height(camera.position.x, camera.position.z) + 16); c.look.set(R.x - ux * 20, R.h + 4, R.z - uz * 20); } // ferne Gebiete: Schnitt statt endlosem Flug
+      camera.lookAt(c.look); const sh = smooth(1, 2, t) * smooth(7, 6, t) * 0.12; camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh;
       if (t > 6.8 && !q.said) { q.said = true; hooks.region(R, true); } if (t > 11) { this.level = q.to; this.moonT = q.r; this.mode = 'play'; this.cine = null; this.camSnap = 0.01; hooks.cine(false); hooks.refresh(); } return;
     }
     const v = this.vehicle ? { wagen: 1.05, buggy: 1.22, gleiter: 1.32, krabbler: 1.5 }[this.vehicle] : 1, dist = (this.build ? Math.max(c.dist * 1.2, 48) : c.dist * v) * (portrait ? 0.92 : 1), pitch = this.build ? Math.max(c.pitch, 1.0) : c.pitch; this.camSnap = Math.min(1, (this.camSnap ?? 0.01) + dt * 0.7); const k = lerp(1.2, 7, this.camSnap);

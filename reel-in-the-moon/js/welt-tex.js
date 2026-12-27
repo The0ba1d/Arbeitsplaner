@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { renderer } from './gfx.js';
 import { clamp, lerp, rng } from './util.js';
+import { SOIL_A } from './soil-a.js';
+import { SOIL_B } from './soil-b.js';
 
 const small = Math.min(screen.width, screen.height) < 700;
 const VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
@@ -47,7 +49,7 @@ void main(){
   }}`;
 
 // ---- Böden. Jede Ebene liefert Farbe, Höhe in Metern, Rauheit und Leuchten
-export const GROUND = { size: [10, 11, 9, 8, 10, 13, 7, 14] }; // Kachelgröße in Metern: Sand, Watt, Kalk, Moos, Schlick, Tiefe, Gras, Fels
+export const GROUND = { size: [10, 11, 9, 8, 10, 13, 7, 14, ...SOIL_A.map(s => s.size), ...SOIL_B.map(s => s.size)] }; // Kachelgröße in Metern: Sand, Watt, Kalk, Moos, Schlick, Tiefe, Gras, Fels, dann die äußeren Gebiete
 const SOIL = `layout(location=0) out highp vec4 o0;layout(location=1) out highp vec4 o1;
 ${TILE}
 uniform int L;
@@ -106,7 +108,7 @@ void main(){
     float d0=n1*1.6;c=mix(C(104.,138.,58.),C(142.,170.,74.),clamp(.5+n2+n1*.5,0.,1.));h=0.;
     for(int k=0;k<7;k++){float f=float(k),n=k<3?22.:17.;sc(u,n,110.+f*4.,4,.95,2.6,1.1+d0+f*.9);float t=f/6.;vec3 b=mix(C(122.,158.,64.),mix(C(188.,214.,98.),C(222.,228.,130.),gI.x*gI.x),gH*n)*(.74+.34*t)*(.88+.24*gI.y);c=mix(c*(1.-.16*gS),b,gD);h=mix(h,.02+t*.05+gH*n*.09,gD);}
     sc(u,10.,150.,0,.11,6.3,0.);float bl=ss(.0,.01,.05-length(gQ));c=mix(c,mix(C(255.,250.,236.),C(255.,206.,84.),bl),gD*step(length(gQ),.12));
-  }else{ // Fels: breite Facetten mit gemalten Kanten
+  }${[...SOIL_A, ...SOIL_B].map((s, i) => `else if(L==${i + 8}){${s.glsl}}`).join('')}else{ // Fels: breite Facetten mit gemalten Kanten
     vec3 v=vo((u+vec2(n1,n2)*.06)*6.,6.,130.),w=vo((u+vec2(n2,n1)*.04)*vec2(14.),14.,133.);float e=v.y-v.x,q=w.y-w.x;h=ss(0.,.35,e)*.3*(.5+v.z)+ss(0.,.3,q)*.09*(.4+w.z)+n2*.07+n3*.02;
     c=mix(C(128.,112.,112.),C(206.,188.,168.),clamp(v.z*.45+w.z*.25+n2*.8+.2,0.,1.));c*=(.62+.38*ss(0.,.13,e))*(.76+.24*ss(0.,.13,q))*(1.+n3*.25);c=mix(c,C(236.,220.,196.),ss(.12,.17,e)*ss(.3,.17,e)*.35);
   }
@@ -169,7 +171,7 @@ export function bake() {
     sf.uniforms.mode.value = 0; pass(sf, ca, i); sf.uniforms.mode.value = 1; pass(sf, na, i);
   };
   // Zum Start nur, was das Titelbild zeigt, die übrigen Gebiete in den ersten Bildern danach
-  one(0); one(6); one(7, true); const rest = [1, 2, 3, 4, 5]; out.soil = ca.texture; out.relief = na.texture;
+  one(0); one(6); one(7, true); const rest = [1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13]; out.soil = ca.texture; out.relief = na.texture;
   out.more = () => { if (!rest.length) return false; one(rest.shift(), true); if (!rest.length) { two.dispose(); sm.dispose(); sf.dispose(); } return true; };
   out.clouds = bakeClouds();
   const mw = small ? 1024 : 2048, mu = { prev: { value: null }, mode: { value: 0 }, px: { value: new THREE.Vector2(1 / mw, 2 / mw) } }, mm = mat(mu, MOON), mh = target(mw, mw / 2, { type: THREE.HalfFloatType }), mo = target(mw, mw / 2, MIP);

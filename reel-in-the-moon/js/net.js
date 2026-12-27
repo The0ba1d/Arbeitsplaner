@@ -7,7 +7,7 @@ import { play } from './audio.js';
 import { hooks, melde } from './game.js';
 import { tx } from './sprache.js';
 
-export const PROTO = 4, MAX = 4;
+export const PROTO = 5, MAX = 4;
 const PART = 200000, SILENCE = 20000; // Steam nimmt höchstens 1 MB je Paket
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, num = v => typeof v === 'number' && isFinite(v);
 const clean = n => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'Otter';
