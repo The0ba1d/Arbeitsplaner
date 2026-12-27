@@ -252,7 +252,7 @@ export function clay(sway = 0, opt = {}, fade = false) {
         #endif` : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + SURF_PARS)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      ${fade ? `{vec3 f=uFocus+vec3(0.,1.4,0.),ab=cameraPosition-f;float t=clamp(dot(vWp-f,ab)/dot(ab,ab),0.,1.);float d=distance(vWp,f+ab*t);float a=mix(smoothstep(1.6,4.6,d),1.,1.-smoothstep(.015,.06,t));
+      ${fade ? `{vec3 f=uFocus+vec3(0.,1.4,0.),ab=cameraPosition-f;float t=clamp(dot(vWp-f,ab)/dot(ab,ab),0.,1.);float d=distance(vWp,f+ab*t);float a=mix(smoothstep(2.6,5.2,d),1.,1.-smoothstep(.006,.035,t));
       ivec2 q=ivec2(gl_FragCoord.xy)&3;int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);if(a*16.5<float(m[q.y*4+q.x])+.9)discard;}` : ''}`)
       .replace('#include <emissivemap_fragment>', SURF)
       .replace('#include <opaque_fragment>', `{float nv=saturate(dot(normal,normalize(vViewPosition))),up=.55+.45*inverseTransformDirection(normal,viewMatrix).y;
