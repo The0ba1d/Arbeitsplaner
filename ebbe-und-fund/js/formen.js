@@ -73,7 +73,7 @@ export function strang(pts, r = 0.1, o = {}) {
   a.forEach(x => { rows.push(x); vs.push(0); }); fr.forEach(f => { rows.push(ring(f[0], f[1], f[2], f[4], f[4], f[5])); vs.push(f[5]); }); b.forEach(x => { rows.push(x); vs.push(1); });
   N.gitter(rows, { zu: true, zv: !!o.ring, vs });
   if (ende === 'flach') { N.scheibe(rows[0], fr[0][3].map(x => -x), true); N.scheibe(rows[rows.length - 1], fr[m - 1][3]); }
-  return N.geo();
+  const g = N.geo(); g.userData.strang = { l: c.getLength(), r: lauf(r, 0.5) * Math.max(hx, hy) }; return g;
 }
 // Brett oder Balken von a nach b, Breite w, Dicke h
 export const latte = (a, b, w, h, o = {}) => strang(o.mitte ? [a, ...o.mitte, b] : [a, b], 1, { profil: rr(w, h, o.r ?? Math.min(w, h) * 0.3, o.k ?? 1), oben: [0, 1, 0], n: o.n, fase: o.fase, ...o });
@@ -147,6 +147,14 @@ export const stufe = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / 
 // ---- Zusammensetzen
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _nm = new THREE.Matrix3(), _a = new THREE.Color(), _b = new THREE.Color(), _k = new THREE.Color();
 const RI = Array.from({ length: 20 }, (_, i) => { const y = 1 - (i + 0.5) / 10, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+// Musterkoordinaten für das Material (siehe local in geo.js): Stränge laufen der Kurve nach, alles andere an der längsten Seite
+function muster(g, s, part) {
+  const P = g.attributes.position, U = g.attributes.uv, n = P.count, out = new Float32Array(n * 3), h = k => { const v = Math.sin(part * 12.9898 + k * 78.233) * 43758.5453; return part ? (v - Math.floor(v)) * 7 : 0; }, v = [h(1), h(2), h(3)], S = g.userData.strang;
+  if (S && U && S.l > S.r * 2) { for (let i = 0; i < n; i++) { const a = U.getX(i) * TAU, d = U.getY(i) > 1.5; if (d) { out[i * 3] = P.getX(i) + v[0]; out[i * 3 + 1] = P.getY(i) + v[1]; out[i * 3 + 2] = P.getZ(i) + v[2]; } else { out[i * 3] = Math.cos(a) * S.r * s[0] + v[0]; out[i * 3 + 1] = U.getY(i) * S.l * s[1] + v[1]; out[i * 3 + 2] = Math.sin(a) * S.r * s[0] + v[2]; } } return out; }
+  g.computeBoundingBox(); const b = g.boundingBox, c = ['x', 'y', 'z'].map((k, i) => ({ i, l: (b.max[k] - b.min[k]) * Math.abs(s[i]), m: (b.max[k] + b.min[k]) / 2 })), e = [...c].sort((a, d) => d.l - a.l), Y = e[0].l > e[1].l * 1.15 ? e[0] : c[1], [X, Z] = e.filter(a => a !== Y), a = P.array;
+  for (let i = 0; i < n; i++) [X, Y, Z].forEach((A, k) => { out[i * 3 + k] = (a[i * 3 + A.i] - A.m) * s[A.i] + v[k]; });
+  return out;
+}
 export class Bau {
   constructor() { this.l = []; this.nv = 0; this.ni = 0; }
   // Wie Geo.add, dazu mal(farbe, x, y, z, u, v, ny): bemalt Punkte in der Form selbst, Rückgabe einer Zahl setzt das Leuchten
@@ -162,15 +170,15 @@ export class Bau {
       _p.set(x, y, z).applyMatrix4(_m).toArray(pos, i * 3); _n.fromBufferAttribute(N, i).applyMatrix3(_nm).normalize().toArray(nor, i * 3); col[i * 3] = _k.r; col[i * 3 + 1] = _k.g; col[i * 3 + 2] = _k.b;
     }
     const idx = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i); if (dir) for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 1]; idx[i + 1] = t; }
-    this.l.push({ pos, nor, col, glow, idx, k: o.k || 0 }); this.nv += n; this.ni += idx.length; return this;
+    this.l.push({ pos, nor, col, glow, idx, loc: muster(g, s, o.k === 6 ? 0 : this.l.length + 1), k: o.k || 0 }); this.nv += n; this.ni += idx.length; return this;
   }
   tu(f) { f(this); return this; }
   // zelle Rastergröße der Kontaktschatten (0 aus), weit Reichweite, stark Stärke, boden Höhe des Bodens
   build({ zelle = 0.16, weit = 1.4, stark = 0.9, boden = 0, fuss = 1.2 } = {}) {
-    const n = this.nv, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), glow = new Float32Array(n), surf = new Float32Array(n), idx = n > 65535 ? new Uint32Array(this.ni) : new Uint16Array(this.ni);
-    let o = 0, k = 0; for (const p of this.l) { pos.set(p.pos, o * 3); nor.set(p.nor, o * 3); col.set(p.col, o * 3); glow.set(p.glow, o); surf.fill(p.k, o, o + p.glow.length); for (const i of p.idx) idx[k++] = i + o; o += p.glow.length; }
+    const n = this.nv, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), glow = new Float32Array(n), surf = new Float32Array(n), loc = new Float32Array(n * 3), idx = n > 65535 ? new Uint32Array(this.ni) : new Uint16Array(this.ni);
+    let o = 0, k = 0; for (const p of this.l) { pos.set(p.pos, o * 3); nor.set(p.nor, o * 3); col.set(p.col, o * 3); glow.set(p.glow, o); loc.set(p.loc, o * 3); surf.fill(p.k, o, o + p.glow.length); for (const i of p.idx) idx[k++] = i + o; o += p.glow.length; }
     if (zelle) schatten(pos, nor, col, glow, idx, zelle, weit, stark, boden, fuss);
-    const g = new THREE.BufferGeometry(), A = (k, a, s) => g.setAttribute(k, new THREE.BufferAttribute(a, s)); A('position', pos, 3); A('normal', nor, 3); A('color', col, 3); A('glow', glow, 1); A('surf', surf, 1); g.setIndex(new THREE.BufferAttribute(idx, 1)); this.l = null; return g;
+    const g = new THREE.BufferGeometry(), A = (k, a, s) => g.setAttribute(k, new THREE.BufferAttribute(a, s)); A('position', pos, 3); A('normal', nor, 3); A('color', col, 3); A('glow', glow, 1); A('surf', surf, 1); A('loc', loc, 3); g.setIndex(new THREE.BufferAttribute(idx, 1)); this.l = null; return g;
   }
 }
 export const N = () => new Bau();
