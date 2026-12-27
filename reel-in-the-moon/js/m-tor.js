@@ -105,14 +105,14 @@ export const bojeGeo = () => N().add(dreh([[0, -0.6], [0.42, -0.35, 0.15], [0.5,
 export function nebelNetz(stuecke, hoch = 6.4) {
   const p = [], u = [], ix = []; let s = 0; for (const [a, b] of stuecke) { const o = p.length / 3, l = Math.hypot(b[0] - a[0], b[2] - a[2]); for (const [q, w] of [[a, s], [b, s + l]]) for (const h of [-1, hoch]) { p.push(q[0], q[1] + h, q[2]); u.push(w, (h + 1) / (hoch + 1)); } ix.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); s += l; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix);
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { time: U.time, night: U.night, hor: U.skyHor, fr: U.fogR, foc: U.focus, auf: { value: 0 } },
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { time: U.time, night: U.night, hor: U.skyHor, fr: U.fogR, foc: U.focus, ego: U.ego, auf: { value: 0 } },
     vertexShader: 'varying vec2 u;varying vec3 w;void main(){u=uv;w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
-    fragmentShader: `uniform float time,night,auf;uniform vec3 hor,foc;uniform vec2 fr;varying vec2 u;varying vec3 w;
+    fragmentShader: `uniform float time,night,auf,ego;uniform vec3 hor,foc;uniform vec2 fr;varying vec2 u;varying vec3 w;
     float h(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
     void main(){vec2 p=vec2(u.x*.28,u.y*1.7);float t=time*.12,a=n(p*1.3+vec2(t,-t*.6))*.55+n(p*2.9+vec2(-t*1.6,-t*1.3))*.3+n(p*6.1+vec2(t*2.,-t*2.))*.15;
       float d=smoothstep(1.02,.62,u.y+(a-.5)*.6)*(.88+.25*a);d*=1.-smoothstep(a*.55+.05,a*.55+.45,auf*1.05);
       vec3 c=mix(vec3(.022,.014,.075),vec3(.17,.12,.36),smoothstep(.25,.8,a))*mix(1.,.6,night);c=mix(c,hor*.55,.14*u.y*u.y);c+=vec3(.05,.42,.52)*smoothstep(.66,.78,a)*.3;
-      vec3 f=foc+vec3(0.,1.4,0.),ab=cameraPosition-f;float k=clamp(dot(w-f,ab)/dot(ab,ab),0.,1.);d*=mix(1.,smoothstep(1.5,6.,distance(w,f+ab*k)),smoothstep(.0,.04,k)); // gibt den Blick auf Ole frei
+      vec3 f=foc+vec3(0.,1.4,0.),ab=cameraPosition-f;float k=clamp(dot(w-f,ab)/dot(ab,ab),0.,1.);d*=mix(1.,smoothstep(1.5,6.,distance(w,f+ab*k)),smoothstep(.0,.04,k)*(1.-ego)); // gibt den Blick auf Ole frei
       gl_FragColor=vec4(c,clamp(d,0.,.97)*(1.-smoothstep(fr.x,fr.y,distance(cameraPosition,w))));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

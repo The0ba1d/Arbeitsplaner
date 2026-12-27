@@ -69,12 +69,16 @@ function begin(saved, now) { if (g.mode !== 'title') return; audio.start(); g.en
 
 // ---- Steuerung
 const keys = new Set();
+// In der Egoperspektive hält das Spiel den Mauszeiger fest. Menüs, Bauen und Esc geben ihn wieder frei
+let rad = 0, radT = 0, gehalten = false; const will = () => g.imKopf() && !ui.isOpen() && $('dlg').hidden && !pad.aktiv && document.hasFocus();
+function fange(c) { if (!will() || !c.requestPointerLock || document.pointerLockElement === c) return; try { c.requestPointerLock()?.catch?.(() => {}); } catch { /* im Rahmen verboten: dann eben mit gezogener Maus */ } }
+function zeiger() { const c = $('c'), da = document.pointerLockElement === c, w = will(); document.body.classList.toggle('ego', g.imKopf()); if (da && !w) { gehalten = true; document.exitPointerLock(); } else if (!da && w && gehalten) { gehalten = false; fange(c); } }
 function input() {
   const c = $('c'); let drag = null, joy = null, pinch = null; const pts = new Map(), ndc = e => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2], lock = () => $('dlg').hidden === false;
   addEventListener('keydown', e => {
     if (ui.fangeTaste(e)) return; if (lerne(e)) ui.refresh();
     if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') { if (e.key === 'Escape') ui.close(); return; } if (e.ctrlKey || e.metaKey) return; const k = e.code; if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k) && e.target.tagName !== 'BUTTON') e.preventDefault(); keys.add(k); if (e.repeat || g.mode !== 'play' || lock()) return;
-    const a = aktion(k); if (a === 'bauen') ui.toggleBuild(); else if (a === 'fahren') g.toggleRide(); else if (a === 'nutzen') ui.act(); else if (a === 'drehen') g.rotateBuild(); else if (a === 'abriss') g.setBuild(g.build?.kind === 'remove' ? 'belt' : 'remove'); else if (['werkzeug', 'mond', 'fund', 'karte'].includes(a) || (a === 'koop' && kind)) tog(a); else if (k === 'Escape') { if (ui.isOpen()) ui.close(); else if (g.build) g.setBuild(null); }
+    const a = aktion(k); if (a === 'sicht') { ui.sicht(); fange(c); } else if (a === 'bauen') ui.toggleBuild(); else if (a === 'fahren') g.toggleRide(); else if (a === 'nutzen') ui.act(); else if (a === 'drehen') g.rotateBuild(); else if (a === 'abriss') g.setBuild(g.build?.kind === 'remove' ? 'belt' : 'remove'); else if (['werkzeug', 'mond', 'fund', 'karte'].includes(a) || (a === 'koop' && kind)) tog(a); else if (k === 'Escape') { if (ui.isOpen()) ui.close(); else if (g.build) g.setBuild(null); }
   });
   const tog = t => ui.isOpen() ? ui.close() : ui.open(t);
   addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); joy = null; g.joy = null; });
@@ -84,25 +88,29 @@ function input() {
     if (pts.size === 2 && !joy) { drag = null; if (g.build) { g.build.a = null; } const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
     if (g.build && (e.button === 0) && !(t && e.clientX < innerWidth * 0.3 && e.clientY > innerHeight * 0.45)) { const p = g.pick(...ndc(e)); if (p) { g.buildDown(p); drag = { id: e.pointerId, build: true }; } return; }
     if (t && !joy && e.clientX < innerWidth * 0.5 && e.clientY > innerHeight * 0.3) { joy = { id: e.pointerId, x: e.clientX, y: e.clientY }; const j = $('joy'); j.hidden = false; j.style.left = e.clientX + 'px'; j.style.top = e.clientY + 'px'; j.firstChild.style.transform = ''; return; }
+    if (document.pointerLockElement === c) { if (e.button === 0) ui.act(); return; } if (!t) fange(c);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   });
+  document.addEventListener('mousemove', e => { if (document.pointerLockElement === c && Math.abs(e.movementX) < 500 && Math.abs(e.movementY) < 500) g.schau(e.movementX * 0.0022 * opt.maus, e.movementY * 0.0022 * opt.maus); });
   c.addEventListener('pointermove', e => {
     if (g.mode !== 'play') return; if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (joy?.id === e.pointerId) { let x = e.clientX - joy.x, y = e.clientY - joy.y; const l = Math.hypot(x, y), m = Math.min(1, l / 52); if (l) { x = x / l * m; y = y / l * m; } g.joy = { x, z: y }; $('joy').firstChild.style.transform = `translate(${x * 46}px,${y * 46}px)`; return; }
-    if (pinch && pts.size >= 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; g.cam.dist = clamp(g.cam.dist * pinch.d / Math.max(d, 1), 18, 75); g.cam.yaw -= (x - pinch.x) * 0.006; g.cam.pitch = clamp(g.cam.pitch + (y - pinch.y) * 0.004, 0.2, 1.25); pinch = { d, x, y }; return; }
+    if (document.pointerLockElement === c) return;
+    if (pinch && pts.size >= 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; g.cam.dist = clamp(g.cam.dist * pinch.d / Math.max(d, 1), 18, 75); g.schau((x - pinch.x) * 0.006, (y - pinch.y) * 0.004); pinch = { d, x, y }; return; }
     if (g.build && (!drag || drag.build)) { g.buildHover(g.pick(...ndc(e))); return; }
-    if (drag?.id === e.pointerId) { g.cam.yaw -= (e.clientX - drag.x) * 0.0055; g.cam.pitch = clamp(g.cam.pitch + (e.clientY - drag.y) * 0.004, 0.2, 1.25); drag.x = e.clientX; drag.y = e.clientY; }
+    if (drag?.id === e.pointerId) { g.schau((e.clientX - drag.x) * 0.0055, (e.clientY - drag.y) * 0.004); drag.x = e.clientX; drag.y = e.clientY; }
   });
   const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (joy?.id === e.pointerId) { joy = null; g.joy = null; $('joy').hidden = true; } if (drag?.id === e.pointerId) { if (drag.build) { if (e.type === 'pointerup') g.buildUp(); else if (g.build) g.build.a = null; } drag = null; } };
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
-  c.addEventListener('wheel', e => { e.preventDefault(); g.cam.dist = clamp(g.cam.dist * Math.exp(clamp(e.deltaY, -120, 120) * 0.0011), 18, 75); }, { passive: false });
+  c.addEventListener('wheel', e => { e.preventDefault(); if (g.mode !== 'play') return; const d = clamp(e.deltaY, -120, 120), innen = g.imKopf(); // ganz herangedreht schlüpft man in die Figur, und wieder hinaus
+    if (performance.now() - radT > 600) rad = 0; radT = performance.now(); if (innen ? d > 0 : d < 0 && g.cam.dist <= 18 && !g.build) { rad += Math.abs(d); if (rad > 300) { rad = 0; ui.sicht(!innen); } return; } if (!innen) g.cam.dist = clamp(g.cam.dist * Math.exp(d * 0.0011), 18, 75); }, { passive: false });
 }
 function readInput(dt) { const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0; const lock = !$('dlg').hidden; g.input.x = lock ? 0 : k(tcode('rechts'), 'ArrowRight') - k(tcode('links'), 'ArrowLeft'); g.input.z = lock ? 0 : k(tcode('zurueck'), 'ArrowDown') - k(tcode('vor'), 'ArrowUp'); if (g.joy) Object.assign(g.input, g.joy); g.cam.yaw += (k(tcode('kameraL')) - k(tcode('kameraR'))) * 0.03; const p = tickPad(dt, g); if (p) { g.input.x = p[0]; g.input.z = p[1]; } }
 
 // ---- Schleife mit automatischer Anpassung an schwache Geräte
 let lastR = 0, lastT = 0, slowF = 0, frames = 0, spent = 0;
 function loop(t) {
-  requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; lastR = performance.now(); const dt = Math.min(raw || 0.016, 0.1); readInput(dt); g.step(dt); net?.tick(); g.draw(dt); ui.tickUI(dt); tickErfolge(dt, g, l => { ruettle(0.4, 200); l.length > 2 ? ui.toast(tx('{0} Erfolge nachgetragen', l.length), tx('Du findest sie im Menü unter Erfolge.'), 'gold') : l.forEach(e => ui.toast(tx('Erfolg: {0}', e.name), e.desc, 'gold')); }); render();
+  requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; lastR = performance.now(); const dt = Math.min(raw || 0.016, 0.1); readInput(dt); g.step(dt); net?.tick(); g.draw(dt); ui.tickUI(dt); zeiger(); tickErfolge(dt, g, l => { ruettle(0.4, 200); l.length > 2 ? ui.toast(tx('{0} Erfolge nachgetragen', l.length), tx('Du findest sie im Menü unter Erfolge.'), 'gold') : l.forEach(e => ui.toast(tx('Erfolg: {0}', e.name), e.desc, 'gold')); }); render();
   if (document.hidden || raw > 3) return; frames++; spent += raw; if (spent > 3) { const fps = frames / spent; frames = spent = 0; if (fps < 40 && g.s.quality < 0) { if (++slowF >= 2) { slowF = 0; if (fps > 15 && quality.ratio > 0.75) { quality.ratio -= 0.2; resize(); } else if (quality.level > 0) setQuality(quality.level - 1); } } else slowF = 0; }
 }
 // Verdecktes Fenster: Bilder pausieren, aber die gemeinsame Welt läuft weiter

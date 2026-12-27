@@ -12,6 +12,7 @@ import { gesperrt, wandStoss, baubar, TOR } from './grenze.js';
 import { Tore } from './tor.js';
 import { play } from './audio.js';
 import { animOle, tiere } from './leben.js';
+import { opt } from './opt.js';
 
 const UP = Object.fromEntries(UPGRADES.map(u => [u.id, u])), VD = Object.fromEntries(VEHICLES.map(v => [v.id, v]));
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -30,11 +31,12 @@ export const hooks = { toast() {}, float() {}, region() {}, note() {}, quest() {
 // Hinweis aus einem Bauauftrag: deutscher Text und Zahl, übersetzt wird erst beim Empfänger
 export const melde = ([a, b, n]) => hooks.toast(tx(String(a)), tx(String(b), typeof n === 'number' ? fmt(n) : ''));
 
+const SITZ = { buggy: [0, 0.68, -0.02], gleiter: [0, 0.78, 0.12], krabbler: [0, 2.72, 0.05] }, AUGE = { buggy: 2, gleiter: 2, krabbler: 2 }, _eb = new THREE.Euler(0, 0, 0, 'YXZ');
 export class Game {
   // snap: Weltstand vom Gastgeber. Dann ist dieses Spiel Gast und bittet den Gastgeber um jede Änderung.
   constructor(s, snap = null) {
     this.s = s; this.snap = snap; this.guest = !!snap; this.net = null; this.slot = snap ? snap.slot : 0; this.peers = new Map(); this.actor = null; this.pend = new Set(); this.time = 0; this.input = { x: 0, z: 0 }; this.pos = v3(s.pos[0], 0, s.pos[1]); this.vel = v3(); this.yaw = 0; this.vehicle = null; this.near = null;
-    this.cam = { yaw: 0, pitch: 0.72, dist: 40, look: v3(), pos: v3(), shake: 0 }; this.mode = 'title'; this.level = REGIONS[s.moon].level; U.level.value = this.level;
+    this.cam = { yaw: 0, pitch: 0.72, dist: 40, look: v3(), pos: v3(), shake: 0, ego: opt.ego, e: 0, hoch: -0.05, geh: 0 }; this.mode = 'title'; this.level = REGIONS[s.moon].level; U.level.value = this.level;
     this.moonT = s.moon; this.inc = { acc: 0, belt: 0, ema: 0, bema: s.beltIncome || 0, t: 0 }; this.fly = []; this.puffs = []; this.region = -1; this.bagN = 0; for (const k in s.bag) this.bagN += s.bag[k];
     this.surge = { next: 200, t: 0 }; this.build = null; this.moving = 0; this.collecting = 0; this.idle = 0; this.tint = new THREE.Color('#fff');
     this.initMeshes(); this.initItems(); this.initTiles(); this.initPlayer(); this.initProps(); this.initAmbient(); this.tore = new Tore(s.tor); this.calc();
@@ -302,7 +304,7 @@ export class Game {
     const n = Math.max(1, Math.ceil(Math.max(sp, Math.hypot(this.vel.x, this.vel.z)) * dt / 0.4)); let hitW = 0; for (let i = 0; i < n; i++) { const nx = this.pos.x + this.vel.x * dt / n, nz = this.pos.z + this.vel.z * dt / n; const a = this.blocked(nx, nz); if (!a) { this.pos.x = nx; this.pos.z = nz; } else { hitW = Math.max(hitW, a); if (!this.blocked(nx, this.pos.z)) { this.pos.x = nx; this.vel.z *= 0.8; } else if (!this.blocked(this.pos.x, nz)) { this.pos.z = nz; this.vel.x *= 0.8; } else { this.vel.multiplyScalar(0.5); if (l > 0.1 && a !== 2) { const q = Math.sign(wx * this.vel.z - wz * this.vel.x) || 1, sx = this.pos.x - wz * q * dt * 4, sz = this.pos.z + wx * q * dt * 4; if (!this.blocked(sx, sz)) { this.pos.x = sx; this.pos.z = sz; } } break; } } }
     if (hitW === 2 && l > 0.1 && this.time > (this.wetT || 0)) { this.wetT = this.time + 9; hooks.toast(tx('Hier ist das Meer noch zu tief'), tx(this.s.moon < LETZTES ? 'An der Mondwinde kannst du es weiter zurückziehen.' : 'Weiter draußen wohnt nur noch der Horizont.')); }
     if (hitW === 3 && l > 0.1 && this.time > (this.torT || 0)) { this.torT = this.time + 9; const r = this.s.tor + 1; hooks.toast(tx('Hier geht es noch nicht weiter'), this.s.moon >= r ? tx('{0}: Es fehlen {1}. Die Kiste steht am Tor.', TORE[r].name, this.fehltText()) : tx('Zieh zuerst an der Mondwinde das Meer zurück.')); }
-    const v = Math.hypot(this.vel.x, this.vel.z); this.moving = v; if (v > 0.4 && l > 0.05) this.yaw = angDamp(this.yaw, Math.atan2(this.vel.x, this.vel.z), this.vehicle && this.vehicle !== 'wagen' ? 6 : 13, dt);
+    const v = Math.hypot(this.vel.x, this.vel.z); this.moving = v; if (v > 0.4 && l > 0.05) this.yaw = angDamp(this.yaw, Math.atan2(this.vel.x, this.vel.z), this.vehicle && this.vehicle !== 'wagen' ? 6 : 13, dt); if (this.imKopf() && (!this.vehicle || this.vehicle === 'wagen')) this.yaw = angDamp(this.yaw, this.cam.yaw + Math.PI, 20, dt);
     this.pos.y = damp(this.pos.y, this.groundY(this.pos.x, this.pos.z, this.vehicle), 16, dt);
     this.idle = v < 0.5 ? this.idle + dt : 0;
   }
@@ -312,7 +314,7 @@ export class Game {
     const e = 1.1, nx = height(A.pos.x - e, A.pos.z) - height(A.pos.x + e, A.pos.z), nz = height(A.pos.x, A.pos.z - e) - height(A.pos.x, A.pos.z + e);
     if (V && V.stufeQ !== quality.level) { V.stufeQ = quality.level; baue(V); }
     if (V) { V.position.copy(A.pos); _n.set(nx, 2 * e, nz).normalize(); if (id === 'gleiter' || id === 'krabbler') _n.lerp(UPV, 0.6).normalize(); _q.setFromUnitVectors(UPV, _n).multiply(new THREE.Quaternion().setFromAxisAngle(UPV, A.yaw)); if (!A.vehPos) { V.quaternion.copy(_q); A.vehPos = 1; } V.quaternion.slerp(_q, 1 - Math.exp(-12 * dt)); V.wh?.forEach((w, i) => { w.rotation.x += v * dt / (id === 'buggy' ? 0.62 : 0.36); if (id === 'buggy' && i < 2) w.rotation.y = damp(w.rotation.y, clamp((A.an?.turn || 0) * 0.3, -0.5, 0.5), 9, dt); }); if (V.prop) { V.prop.rotation.z += dt * (8 + v * 2); V.position.y += Math.sin(T * 2.2) * 0.12; } if (V.legs) { const ph = T * Math.min(16, 3 + v * 0.7), a = clamp(v / 6, 0, 1); V.legs.forEach(L => { const f = Math.sin(ph + L.ph * Math.PI); L.rotation.z = L.sd * (0.05 + Math.max(0, f) * 0.35 * a); L.rotation.x = Math.cos(ph + L.ph * Math.PI) * 0.25 * a; }); V.body.position.y = Math.sin(ph * 2) * 0.1 * a + Math.sin(T * 1.6) * 0.05; V.lid.rotation.x = -0.72 + 1.15 * Math.max(0, Math.sin(T * 0.9 + A.slot) * 40 - 39) - 0.1 * Math.sin(T * 0.37); V.claws.forEach((c, i) => { c.rotation.x = Math.sin(T * (A.collecting ? 9 : 1.6) + i * 2) * (A.collecting ? 0.35 : 0.1); }); } if (id === 'buggy' || id === 'gleiter') { const B = V.body, a = A.an, f = clamp(v / 10, 0, 1), g = id === 'gleiter' ? 1.6 : 1; if (id === 'buggy') B.position.y = Math.sin(T * 22) * 0.01 + Math.sin(T * 9) * 0.03 * f; if (a) B.rotation.set(damp(B.rotation.x, clamp(-a.acc * 0.006, -0.09, 0.09) * g, 6, dt), 0, damp(B.rotation.z, clamp(a.turn * 0.03, -0.08, 0.08) * -g, 6, dt)); } }
-    P.position.copy(A.pos); if (sit) { const S = { buggy: [0, 0.68, -0.02], gleiter: [0, 0.78, 0.12], krabbler: [0, 2.72, 0.05] }[id]; _p.set(...S).applyQuaternion(V.quaternion); P.position.copy(V.position).add(_p); P.quaternion.copy(V.quaternion); } else P.rotation.set(0, A.yaw, 0);
+    P.position.copy(A.pos); if (sit) { const S = SITZ[id]; _p.set(...S).applyQuaternion(V.quaternion); P.position.copy(V.position).add(_p); P.quaternion.copy(V.quaternion); } else P.rotation.set(0, A.yaw, 0);
     animOle(A, dt, T, { fill: A === this ? clamp(this.bagN / this.v.cap, 0, 1) : A.fill, titel: this.mode === 'title' });
     if (v > 4 && Math.random() < dt * v * (id ? 1.6 : 0.8)) { const h = height(A.pos.x, A.pos.z), wet = h < this.level + 0.1; this.puff(A.pos.x - Math.sin(A.yaw) * (id ? 1.6 : 0.3) + (Math.random() - 0.5), Math.max(h, this.level) + 0.12, A.pos.z - Math.cos(A.yaw) * (id ? 1.6 : 0.3) + (Math.random() - 0.5), 1, wet ? '#eafaff' : REGIONS[Math.max(0, A.region)].sand, id ? 1.3 : 0.75); }
   }
@@ -418,11 +420,18 @@ export class Game {
     if (this.mode !== 'title' || true) this.animPlayer(dt); this.tickPeers(dt); FINDS.forEach((f, i) => { const on = f.r <= s.moon && !s.finds.includes(i), P = FIND_POS[i]; this.finds.setMatrixAt(i, _m.compose(_p.set(P.x, height(P.x, P.z), P.z), _q.setFromAxisAngle(UPV, i), _s.setScalar(on ? 1.15 + Math.sin(T * 3 + i) * 0.06 : 0))); if (on && Math.random() < dt * 2.4 && Math.hypot(P.x - fx, P.z - fz) < 90) this.puff(P.x + (Math.random() - 0.5), height(P.x, P.z) + 0.8, P.z + (Math.random() - 0.5), 1, '#ffe27a', 1.1); }); this.finds.instanceMatrix.needsUpdate = true;
     this.tickAmbient(dt); this.tickCamera(dt); this.tickMoon(); this.tore.tick(dt, s.tor, this.level, this.cine?.tor ? { r: this.cine.tor, k: clamp((this.cine.t - 1.5) / 3.6, 0, 1) } : null); this.kisten.forEach((t, i) => { t.kick = Math.max(0, t.kick - dt * 4); this.tore.kisten[i].scale.set(1 + t.kick * 0.06, 1 - t.kick * 0.08, 1 + t.kick * 0.06); });
     const t = this.mode === 'play' && !this.build ? this.target() : null; this.arrow.visible = !!t && Math.hypot(t.x - fx, t.z - fz) > 6; if (t) { this.arrow.position.set(t.x, height(t.x, t.z) + (t.solid > 2 ? 7.5 : 4.2) + Math.sin(T * 3.4) * 0.45, t.z); this.arrow.rotation.y = T * 1.6; }
-    const far = this.mode !== 'play'; U.fogR.value.set(damp(U.fogR.value.x, far ? 150 : 75, 2, dt), damp(U.fogR.value.y, far ? 760 : 330, 2, dt)); this.tint.lerp(_col.set(REGIONS[Math.max(0, this.region)].fog), 1 - Math.exp(-1.2 * dt)); U.grid.value = damp(U.grid.value, this.build ? 1 : 0, 8, dt); U.focus.value.copy(this.pos); U.ring.value.set(this.pos.x, this.pos.z, this.v.radius, damp(U.ring.value.w, this.mode === 'play' && !this.build ? (this.collecting ? 0.75 : 0.32) : 0, 8, dt)); finalPass.uniforms.tilt.value = damp(finalPass.uniforms.tilt.value, this.mode === 'play' && !this.build ? 1 : 0.15, 4, dt);
-    water.position.y = this.level + Math.sin(T * 0.45) * 0.05; U.level.value = this.level; setDay(this.mode === 'title' ? 0.6 : s.day, this.mode === 'play' ? this.pos : this.cam.look, this.tint); tickSky(this.pos);
+    const far = this.mode !== 'play'; U.fogR.value.set(damp(U.fogR.value.x, far ? 150 : 75, 2, dt), damp(U.fogR.value.y, far ? 760 : 330, 2, dt)); this.tint.lerp(_col.set(REGIONS[Math.max(0, this.region)].fog), 1 - Math.exp(-1.2 * dt)); U.grid.value = damp(U.grid.value, this.build ? 1 : 0, 8, dt); U.focus.value.copy(this.pos); U.ring.value.set(this.pos.x, this.pos.z, this.v.radius, damp(U.ring.value.w, this.mode === 'play' && !this.build ? (this.collecting ? 0.75 : 0.32) : 0, 8, dt)); finalPass.uniforms.tilt.value = damp(finalPass.uniforms.tilt.value, this.mode === 'play' && !this.build && this.cam.e < 0.3 ? 1 : this.cam.e > 0.3 ? 0 : 0.15, 4, dt);
+    water.position.y = this.level + Math.sin(T * 0.45) * 0.05; U.level.value = this.level; setDay(this.mode === 'title' ? 0.6 : s.day, this.cam.e > 0.5 && this.mode === 'play' ? _p.set(this.pos.x - Math.sin(this.cam.yaw) * 22, this.pos.y, this.pos.z - Math.cos(this.cam.yaw) * 22) : this.mode === 'play' ? this.pos : this.cam.look, this.tint); tickSky(this.pos);
   }
+  // Umsehen für Maus, Finger und Controller: von außen kreist die Kamera, in der Egoperspektive dreht sich der Kopf
+  schau(dx, dy) { const c = this.cam; c.yaw -= dx; if (this.imKopf()) c.hoch = clamp(c.hoch - dy, -1.25, 1.2); else c.pitch = clamp(c.pitch + dy, 0.2, 1.25); }
+  imKopf() { return this.cam.ego && !this.build && this.mode === 'play'; }
+  sicht(an = !this.cam.ego) { const c = this.cam; if (c.ego === an) return; c.ego = an; if (an) { c.hoch = -0.05; if (!this.vehicle && this.moving < 0.5) c.yaw = this.yaw + Math.PI; } else c.dist = Math.max(c.dist, 26); }
   tickCamera(dt) {
     const c = this.cam, portrait = camera.aspect < 0.8;
+    // e: 0 von außen, 1 durch die Augen. Zum Bauen und in Kamerafahrten geht es von selbst nach außen
+    c.e = clamp(c.e + dt * (this.imKopf() ? 2.2 : -2.6), 0, 1); const E = ease(c.e), fov = lerp(camera.aspect < 1 ? 50 : 36, camera.aspect < 1 ? 74 : 64, E), nah = c.e > 0 ? 0.12 : 1; if (Math.abs(camera.fov - fov) > 0.01 || camera.near !== nah) { camera.fov = fov; camera.near = nah; camera.updateProjectionMatrix(); }
+    U.ego.value = c.e > 0.5 ? 1 : 0; this.pl.visible = c.e < 0.72;
     if (this.mode === 'title') { const a = Math.sin(this.time * 0.07); camera.position.set(-50 + a * 1.5, height(-46, 46) + 5.6, 63); const y = 0.2 + (portrait ? 0.14 : 0) + a * 0.012; camera.lookAt(camera.position.x + Math.sin(y) * 50, camera.position.y + (portrait ? 7 : 7.4), camera.position.z - Math.cos(y) * 50); c.look.set(0, 2, 0); return; }
     if (this.mode === 'cine' && this.cine.tor) { // das Tor geht auf: vor dem Tor heranfahren, danach zurück zu Ole
       const q = this.cine, T = q.T; q.t += dt; const t = q.t, e = ease(clamp(t / 1.6, 0, 1)); _p.lerpVectors(q.a, q.b, smooth(1.2, 6.2, t)); _p.y = Math.max(_p.y, height(_p.x, _p.z) + 3); camera.position.lerpVectors(q.p0, _p, e); c.look.lerpVectors(q.l0, _n.set(T.x + T.nx * smooth(3, 6, t) * 6, T.y + 4.6, T.z + T.nz * smooth(3, 6, t) * 6), e); camera.lookAt(c.look);
@@ -439,7 +448,13 @@ export class Game {
     const v = this.vehicle ? { wagen: 1.05, buggy: 1.22, gleiter: 1.32, krabbler: 1.5 }[this.vehicle] : 1, dist = (this.build ? Math.max(c.dist * 1.2, 48) : c.dist * v) * (portrait ? 0.92 : 1), pitch = this.build ? Math.max(c.pitch, 1.0) : c.pitch; this.camSnap = Math.min(1, (this.camSnap ?? 0.01) + dt * 0.7); const k = lerp(1.2, 7, this.camSnap);
     c.d = damp(c.d ?? dist, dist, 4, dt); c.p = damp(c.p ?? pitch, pitch, 5, dt); _p.set(this.pos.x + this.vel.x * 0.28, this.pos.y + 1.4, this.pos.z + this.vel.z * 0.28); c.look.x = damp(c.look.x, _p.x, k, dt); c.look.y = damp(c.look.y, _p.y, k * 0.7, dt); c.look.z = damp(c.look.z, _p.z, k, dt);
     _n.set(c.look.x + Math.sin(c.yaw) * Math.cos(c.p) * c.d, c.look.y + Math.sin(c.p) * c.d, c.look.z + Math.cos(c.yaw) * Math.cos(c.p) * c.d); _n.y = Math.max(_n.y, height(_n.x, _n.z) + 1.5, this.level + 1.2); if (this.camSnap < 0.9) { camera.position.lerp(_n, 1 - Math.exp(-4 * dt)); } else camera.position.copy(_n); camera.lookAt(c.look);
+    if (E > 0) {
+      const v = this.moving, fuss = !this.vehicle || this.vehicle === 'wagen'; c.geh += dt * Math.min(11, 3 + v * 0.62) * (v > 0.5 && fuss ? 1 : 0); const w = fuss ? clamp(v / 7, 0, 1) : 0; c.w = damp(c.w || 0, w, 6, dt);
+      this.auge(_p); _p.y += Math.sin(c.geh * 2) * 0.045 * c.w + (fuss ? 0 : Math.sin(this.time * 17) * 0.006 * Math.min(1, v / 8)); _p.x += Math.cos(c.yaw) * Math.sin(c.geh) * 0.035 * c.w; _p.z -= Math.sin(c.yaw) * Math.sin(c.geh) * 0.035 * c.w;
+      _p.y = Math.max(_p.y, height(_p.x, _p.z) + 0.5, this.level + 0.35); camera.position.lerp(_p, E); _q.setFromEuler(_eb.set(c.hoch, c.yaw, 0)); camera.quaternion.slerp(_q, E);
+    }
   }
+  auge(p) { const id = this.vehicle, V = id && id !== 'wagen' && this.vg[id]; if (V) return p.set(0, SITZ[id][1] + AUGE[id], SITZ[id][2] + 0.25).applyQuaternion(V.quaternion).add(V.position); return p.set(this.pos.x, this.pos.y + 1.95, this.pos.z); }
   pick(nx, ny) { // Bildschirm → Feld, Strahl gegen das Höhenfeld
     _n.set(nx, ny, 0.5).unproject(camera).sub(camera.position).normalize(); if (_n.y > -0.02) return null; const p = camera.position.clone(); for (let i = 0; i < 400; i++) { const h = p.y - height(p.x, p.z); if (h < 0.05) break; p.addScaledVector(_n, Math.max(0.05, h * 0.55)); } return [Math.round(p.x / CELL), Math.round(p.z / CELL)];
   }

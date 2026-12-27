@@ -20,6 +20,7 @@ const set = (el, v, p = 'textContent') => { if (el['_' + p] !== v) { el['_' + p]
 export function initUI(game, terrain, a) {
   g = game; terr = terrain; api = a; touch = matchMedia('(pointer:coarse)').matches;
   hinweise();
+  $('sicht').onclick = () => sicht();
   document.addEventListener('click', e => { const o = e.target.closest('[data-open]'); if (o) open(o.dataset.open); });
   $('shade').onclick = $('close').onclick = close; $('mini').onclick = () => open('karte');
   $('ride').onclick = () => { g.s.vehicles.length ? g.toggleRide() : open('fahrzeug'); }; $('buildb').onclick = () => toggleBuild(); $('bok').onclick = () => toggleBuild(false); $('brot').onclick = () => g.rotateBuild(); $('bdel').onclick = () => { g.setBuild(g.build?.kind === 'remove' ? 'belt' : 'remove'); };
@@ -51,6 +52,8 @@ export function sprache(l) { setLang(l); hinweise(); schild = ''; dirty = true; 
 let zuletzt = 'werkzeug';
 export function blaettern(d) { if (!d) return open(zuletzt); const i = TABS.findIndex(x => x[0] === tab); open(TABS[(i + d + TABS.length) % TABS.length][0]); }
 
+// Zwischen der Sicht von außen und den Augen der Figur wechseln
+export function sicht(an = !opt.ego) { if (g.mode !== 'play' || an === opt.ego) return; opt.ego = an; merke(); if (tab) close(); g.sicht(an); toast(tx(an ? 'Egoperspektive' : 'Sicht von außen'), touch && !pad.aktiv ? tx('Mit dem Auge oben rechts wechselst du zurück.') : tx('Mit {0} wechselst du zurück.', taste('sicht'))); }
 export function toggleBuild(on = !g.build) { if (g.mode !== 'play') return; close(); g.setBuild(on ? 'belt' : null); }
 export function act() {
   const n = g.near; if (!n || g.mode !== 'play') return;
@@ -70,7 +73,7 @@ function renderBody() {
   if (tab === 'ware') { const e = Object.entries(s.bag); h = `<h2>${tx('Rucksack')}</h2><p>${tx('{0} von {1} Plätzen belegt, Wert am Markt {2} Taler.', fmt(g.bagN), fmt(g.v.cap), fmt(e.reduce((a, [t, n]) => a + g.price(+t) * n, 0)))}</p>` + ITEMS.map((d, i) => { const seen = s.stat.byType[i] || s.bag[i]; return i === GOLD ? '' : d.region > s.tor ? '' : `<div class="it">${img('i' + i)}<div><h4>${d.name}</h4><p>${REGIONS[d.region].name}</p></div><span class="tag">${tx('{0} dabei', fmt(s.bag[i] || 0))}<br>${tx('{0} je Stück', fmt(g.price(i)))}</span></div>`; }).join(''); }
   if (tab === 'fund') h = `<h2>${tx('Fundbuch')}</h2><p>${tx('{0} von {1} gefunden. Jeder Fund bringt dauerhaft +{2} % auf alle Verkäufe. Achte auf goldenes Glitzern.', s.finds.length, FINDS.length, FIND_BONUS * 100)}</p><div class="finds">` + REGIONS.map((r, i) => `<h3>${i <= s.tor ? r.name : i <= s.moon ? tx('{0}, noch gesperrt', r.name) : tx('Noch unter Wasser')}</h3>` + FINDS.map((f, k) => f.r !== i ? '' : s.finds.includes(k) ? `<div class="fd"><b>${f.name}</b><p>${f.text}</p></div>` : `<div class="fd no">${ic(i <= s.tor ? 'book' : 'lock')}${tx(i <= s.tor ? 'Hier liegt noch etwas' : 'Unerreichbar')}</div>`).join('')).join('') + '</div>';
   if (tab === 'erfolge') h = `<h2>${tx('Erfolge')}</h2><p>${tx('{0} von {1} geschafft.', ERFOLGE.filter(e => hat(e.id)).length, ERFOLGE.length)}</p>` + ERFOLGE.map(e => { const da = hat(e.id), [a, b] = stand(e, g); return `<div class="it two ${da ? 'own' : ''}"><div><h4>${e.name}</h4><p>${e.desc}</p>${da || b === 1 ? '' : `<div class="bar"><i style="width:${a / b * 100}%"></i></div>`}</div><span class="tag">${da ? ic('check') : b === 1 ? '' : fmt(a) + ' / ' + fmt(b)}</span></div>`; }).join('');
-  if (tab === 'karte') h = `<h2>${tx('Karte')}</h2><p>${tx('Ringe sind Fundstellen für Sammler, braune Linien sind Wände. Tippe auf ein offenes Gebiet, um dorthin zu reisen.')}${g.s.moon > g.s.tor ? ' ' + tx('Am gelben Punkt auf der Wand wartet das nächste Tor.') : ''}</p><div class="map"><canvas id="big" width="${NX * 2}" height="${NZ * 2}"></canvas>${REGIONS.map((r, i) => `<button ${i > s.tor ? 'disabled' : `data-a="reise:${i}"`} style="left:${(r.x - B.x0) / (B.x1 - B.x0) * 100}%;top:${(r.z - B.z0) / (B.z1 - B.z0) * 100}%">${i > s.tor ? ic('lock') : ''}${i <= s.moon ? r.name : '?'}</button>`).join('')}</div>`;
+  if (tab === 'karte') h = `<h2>${tx('Karte')}</h2><p>${tx('Ringe sind Fundstellen für Sammler, braune Linien sind Wände. Tippe auf ein offenes Gebiet, um dorthin zu reisen.')}${g.s.moon > g.s.tor ? ' ' + tx('Am gelben Punkt auf der Wand wartet das nächste Tor.') : ''}</p><div class="map"><canvas id="big" width="${NX * 2}" height="${NZ * 2}"></canvas>${REGIONS.map((r, i) => `<button ${i > s.tor ? 'disabled' : `data-a="reise:${i}"`} style="left:${(r.x + (SCHILD[i]?.[0] || 0) - B.x0) / (B.x1 - B.x0) * 100}%;top:${(r.z + (SCHILD[i]?.[1] || 0) - B.z0) / (B.z1 - B.z0) * 100}%">${i > s.tor ? ic('lock') : ''}${i <= s.moon ? r.name : '?'}</button>`).join('')}</div>`;
   if (tab === 'koop') h = koop();
   if (tab === 'opt') h = optionen();
   // Auswahl von Tastatur und Controller über das Neuzeichnen retten
@@ -87,13 +90,13 @@ function optionen() {
   return kopf('Optionen', g.guest ? 'Du bist zu Gast. Gespeichert wird beim Gastgeber, deine eigene Welt wartet unverändert.' : globalThis.steam ? 'Der Spielstand wird laufend gesichert, auch in der Steam Cloud.' : 'Der Spielstand liegt auf diesem Gerät und wird laufend gesichert.')
     + seg('Sprache', [['Deutsch', 'de'], ['English', 'en']], 'lang', lang)
     + `<h3>${tx('Ton')}</h3>` + regler('Gesamt', 'alles', T.alles) + regler('Musik', 'musik', T.musik) + regler('Effekte', 'effekte', T.effekte) + regler('Meer', 'meer', T.meer)
-    + `<h3>${tx('Bild')}</h3>` + seg('Grafik', ['Schnell', 'Mittel', 'Schön', 'Kino'].map((n, v) => [tx(n), v]), 'gfx', quality.level)
+    + `<h3>${tx('Bild')}</h3>` + seg('Grafik', ['Schnell', 'Mittel', 'Schön', 'Kino'].map((n, v) => [tx(n), v]), 'gfx', quality.level) + seg('Sicht', [[tx('Von außen'), 0], [tx('Egoperspektive'), 1]], 'ego', +opt.ego) + (touch && !pad.aktiv ? '' : regler('Mausempfindlichkeit', 'maus', opt.maus, 30, 250))
     + (globalThis.steam ? `<div class="row"><b>${tx('Fenster')}</b><div class="btns"><button class="buy sec" data-a="screen">${tx('Vollbild')}</button><button class="buy poor" data-a="quit">${tx('Beenden')}</button></div></div>` : '')
     + (touch && !pad.aktiv ? '' : `<h3>${tx('Tasten')}</h3><p class="klein">${tx('Zum Ändern anklicken, dann die neue Taste drücken. Laufen geht immer auch mit den Pfeiltasten, umsehen mit gezogener Maus, Abstand mit dem Mausrad.')}</p><div class="steps">${AKTIONEN.filter(a => a[0] !== 'koop' || api.koop.kind).map(([a, n]) => `<div><b>${tx(n)}</b><button class="tk ${warte === a ? 'on' : ''}" data-a="taste:${a}">${warte === a ? tx('Taste drücken …') : esc(name(a))}</button></div>`).join('')}</div>${geaendert() ? `<div class="btns"><button class="buy sec" data-a="tastenweg">${tx('Tasten zurücksetzen')}</button></div>` : ''}`)
     + `<h3>${tx('Controller')}</h3>` + (pad.aktiv || pad.da ? regler('Kameratempo', 'kamera', opt.kamera, 40, 200) + seg('Hoch und runter tauschen', an, 'umkehren', +opt.umkehren) + seg('Vibration', an, 'ruetteln', +opt.ruetteln) + liste(belegung()) : `<p class="klein">${tx('Controller anschließen und eine Taste drücken, dann stehen hier seine Knöpfe und Einstellungen.')}</p>`)
     + (g.guest ? '' : `<h3>${tx('Spielstand mitnehmen')}</h3><textarea id="code" aria-label="${tx('Spielstand-Code')}" placeholder="${tx('Code hier einfügen')}"></textarea><div class="btns"><button class="buy sec" data-a="exp">${tx('Code erstellen')}</button><button class="buy sec" data-a="imp">${tx('Code laden')}</button><button class="buy poor" data-a="reset">${tx('Neu anfangen')}</button></div>`);
 }
-function onRegler(e) { const r = e.target.dataset.r; if (!r) return; const v = e.target.value / 100; if (r === 'kamera') opt.kamera = v; else { opt.ton[r] = v; audio.setTon(opt.ton); if (r === 'effekte' || r === 'alles') audio.play.place(); } e.target.nextElementSibling.textContent = proz(e.target.value); merke(); }
+function onRegler(e) { const r = e.target.dataset.r; if (!r) return; const v = e.target.value / 100; if (r === 'kamera' || r === 'maus') opt[r] = v; else { opt.ton[r] = v; audio.setTon(opt.ton); if (r === 'effekte' || r === 'alles') audio.play.place(); } e.target.nextElementSibling.textContent = proz(e.target.value); merke(); }
 // Fängt den nächsten Tastendruck ab, solange eine Taste neu belegt wird
 export function fangeTaste(e) { if (!warte) return false; e.preventDefault(); if (e.repeat) return true; if (e.code === 'Escape') warte = null; else if (belege(warte, e)) { warte = null; hinweise(); dirty = true; } else toast(tx('Diese Taste geht nicht'), tx('Pfeiltasten, Escape, Strg, Alt und F-Tasten bleiben frei.')); renderBody(); return true; }
 const coinTxt = c => tx('{0} Taler', fmt(c));
@@ -118,6 +121,7 @@ function onBody(e) {
   else if (a === 'reise') { if (g.reise(+v)) close(); }
   else if (a === 'goto') { if (api.koop.net.goTo(+v)) close(); } else if (a === 'leave') { close(); api.koop.leave(); } else if (a === 'screen') steam.fullscreen(); else if (a === 'quit') steam.quit();
   else if (a === 'lang') { opt.lang = v; merke(); sprache(v); } else if (a === 'taste') { warte = warte === v ? null : v; renderBody(); } else if (a === 'tastenweg') { zuruecksetzen(); hinweise(); dirty = true; renderBody(); } else if (a === 'umkehren' || a === 'ruetteln') { opt[a] = !!+v; merke(); renderBody(); }
+  else if (a === 'ego') sicht(!!+v);
   else if (a === 'gfx') { s.quality = +v; setQuality(+v); renderBody(); }
   else if (a === 'exp') { $('code').value = api.exportCode(); $('code').select(); navigator.clipboard?.writeText($('code').value).then(() => toast(tx('Code kopiert'), tx('Auf dem anderen Gerät einfügen und laden.')), () => {}); }
   else if (a === 'imp') { const n = api.parseCode($('code').value); n ? api.restart(n) : toast(tx('Das ist kein Spielstand'), tx('Der Code muss vollständig eingefügt sein.')); }
@@ -130,7 +134,7 @@ export function toast(t, d = '', cls = '') { const e = document.createElement('d
 let rt; export function regionTitle(r, big) { const e = $('regt'); e.children[0].textContent = r.name; e.children[1].textContent = r.sub; e.classList.add('on'); clearTimeout(rt); rt = setTimeout(() => e.classList.remove('on'), big ? 3600 : 2000); }
 const fl = []; const _v = new THREE.Vector3();
 export function float(t, x, y, z, cls = '') { if (fl.length > 16) fl.shift().e.remove(); const e = document.createElement('span'); e.textContent = t; e.className = cls; $('floats').append(e); fl.push({ e, x, y, z, t: 0 }); }
-export function tickFloats(dt) { for (let i = fl.length - 1; i >= 0; i--) { const f = fl[i]; f.t += dt / 1.15; if (f.t >= 1) { f.e.remove(); fl.splice(i, 1); continue; } _v.set(f.x, f.y + f.t * 2.2, f.z).project(camera); const s = Math.min(1, f.t * 7) * (f.t < 0.2 ? 1.15 : 1); f.e.style.transform = `translate(${(_v.x * 0.5 + 0.5) * innerWidth}px,${(-_v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-50%) scale(${s})`; f.e.style.opacity = f.t > 0.7 ? (1 - f.t) / 0.3 : 1; } }
+export function tickFloats(dt) { for (let i = fl.length - 1; i >= 0; i--) { const f = fl[i]; f.t += dt / 1.15; if (f.t >= 1) { f.e.remove(); fl.splice(i, 1); continue; } _v.set(f.x, f.y + f.t * 2.2, f.z).project(camera); const s = Math.min(1, f.t * 7) * (f.t < 0.2 ? 1.15 : 1); f.e.style.transform = `translate(${(_v.x * 0.5 + 0.5) * innerWidth}px,${(-_v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-50%) scale(${s})`; f.e.style.opacity = _v.z > 1 ? 0 : f.t > 0.7 ? (1 - f.t) / 0.3 : 1; } }
 
 // ---- Namensschilder über den Mitspielern
 const tags = new Map();
@@ -140,9 +144,10 @@ function tickNames() {
 }
 
 // ---- Karte
+const SCHILD = { 1: [0, 22], 2: [22, -14], 3: [-14, -6], 4: [-34, 4], 5: [16, -22] }; // Beschriftung rückt etwas zur Seite, wo es eng ist
 function rebuildBase() {
   baseLevel = Math.round(g.level * 5); baseTor = g.s.tor; base ||= document.createElement('canvas'); base.width = NX; base.height = NZ; const c = base.getContext('2d'), d = c.createImageData(NX, NZ), t = terr.col, to = v => Math.pow(Math.min(1, v), 1 / 2.2) * 255;
-  for (let k = 0; k < NX * NZ; k++) { const dep = g.level - H[k], i = k * 4; if (dep > 0) { const a = Math.min(1, dep / 12), f = dep < 0.7 ? 1 : 0; d.data[i] = f ? 235 : 82 - a * 50; d.data[i + 1] = f ? 246 : 184 - a * 74; d.data[i + 2] = f ? 244 : 196 - a * 58; } else { const sh = 0.94 + ((H[k] - (H[k - 1] ?? H[k])) + (H[k] - (H[k - NX] ?? H[k]))) * 0.12; d.data[i] = to(t[k * 3]) * sh; d.data[i + 1] = to(t[k * 3 + 1]) * sh; d.data[i + 2] = to(t[k * 3 + 2]) * sh; } if (gebiete[k] > baseTor) { const m = dep > 0 ? 0.3 : 0.58; for (let q = 0; q < 3; q++) d.data[i + q] += ([222, 226, 236][q] - d.data[i + q]) * m; } d.data[i + 3] = 255; }
+  for (let k = 0; k < NX * NZ; k++) { const dep = g.level - H[k], i = k * 4; if (dep > 0) { const a = Math.min(1, dep / 12), f = dep < 0.7 ? 1 : 0; d.data[i] = f ? 235 : 82 - a * 50; d.data[i + 1] = f ? 246 : 184 - a * 74; d.data[i + 2] = f ? 244 : 196 - a * 58; } else { const sh = Math.max(0.74, Math.min(1.16, 0.94 + ((H[k] - (H[k - 1] ?? H[k])) + (H[k] - (H[k - NX] ?? H[k]))) * 0.12)); d.data[i] = to(t[k * 3]) * sh; d.data[i + 1] = to(t[k * 3 + 1]) * sh; d.data[i + 2] = to(t[k * 3 + 2]) * sh; } if (gebiete[k] > baseTor) { const m = dep > 0 ? 0.3 : 0.58; for (let q = 0; q < 3; q++) d.data[i + q] += ([222, 226, 236][q] - d.data[i + q]) * m; } d.data[i + 3] = 255; }
   c.putImageData(d, 0, 0);
 }
 function marks(c, X, Z, k) {

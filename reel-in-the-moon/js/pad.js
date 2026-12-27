@@ -7,13 +7,13 @@ import { CELL } from './world.js';
 import { BUILD } from './data.js';
 import { tx } from './sprache.js';
 
-const $ = id => document.getElementById(id), A = 0, BB = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7, VIEW = 8, START = 9, HOCH = 12, RUNTER = 13, LINKS = 14, RECHTS = 15;
+const $ = id => document.getElementById(id), A = 0, BB = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7, VIEW = 8, START = 9, HOCH = 12, RUNTER = 13, RS = 11, LINKS = 14, RECHTS = 15;
 export const pad = { aktiv: false, ps: false, da: null };
-const ZEICHEN = { [A]: ['A', '✕'], [BB]: ['B', '○'], [X]: ['X', '□'], [Y]: ['Y', '△'], [VIEW]: ['⧉', '⧉'], [START]: ['☰', '☰'], [LB]: ['LB', 'L1'], [RB]: ['RB', 'R1'], [LT]: ['LT', 'L2'], [RT]: ['RT', 'R2'] };
-const KNOPF = { nutzen: A, fahren: X, bauen: Y, drehen: X, abriss: VIEW, fertig: Y };
+const ZEICHEN = { [A]: ['A', '✕'], [BB]: ['B', '○'], [X]: ['X', '□'], [Y]: ['Y', '△'], [VIEW]: ['⧉', '⧉'], [START]: ['☰', '☰'], [LB]: ['LB', 'L1'], [RB]: ['RB', 'R1'], [LT]: ['LT', 'L2'], [RT]: ['RT', 'R2'], [RS]: ['RS', 'R3'] };
+const KNOPF = { nutzen: A, fahren: X, bauen: Y, drehen: X, abriss: VIEW, fertig: Y, sicht: RS };
 const z = b => ZEICHEN[b][pad.ps ? 1 : 0];
 export const taste = a => pad.aktiv ? z(KNOPF[a]) : name(a === 'fertig' ? 'bauen' : a);
-export const belegung = () => [[tx('Linker Stick'), tx('Laufen und fahren')], [tx('Rechter Stick'), tx('Umsehen')], [z(LT) + ' / ' + z(RT), tx('Abstand')], [z(A), tx('Benutzen, auswählen, bauen')], [z(BB), tx('Zurück')], [z(X), tx('Ein- und aussteigen, beim Bauen drehen')], [z(Y), tx('Bauen an und aus')], [z(LB) + ' / ' + z(RB), tx('Menü, darin blättern, beim Bauen das Teil wechseln')], [tx('Steuerkreuz'), tx('Werkstatt, Mond, Rucksack, Fundbuch, beim Bauen Feld für Feld')], [z(VIEW), tx('Karte, beim Bauen abreißen')], [z(START), tx('Optionen')]];
+export const belegung = () => [[tx('Linker Stick'), tx('Laufen und fahren')], [tx('Rechter Stick'), tx('Umsehen')], [z(LT) + ' / ' + z(RT), tx('Abstand')], [z(RS), tx('Sicht wechseln')], [z(A), tx('Benutzen, auswählen, bauen')], [z(BB), tx('Zurück')], [z(X), tx('Ein- und aussteigen, beim Bauen drehen')], [z(Y), tx('Bauen an und aus')], [z(LB) + ' / ' + z(RB), tx('Menü, darin blättern, beim Bauen das Teil wechseln')], [tx('Steuerkreuz'), tx('Werkstatt, Mond, Rucksack, Fundbuch, beim Bauen Feld für Feld')], [z(VIEW), tx('Karte, beim Bauen abreißen')], [z(START), tx('Optionen')]];
 
 let ui, war = [], halt = {}, cur = null, letzte = null;
 const dead = (x, y) => { const l = Math.hypot(x, y); if (l < 0.18) return [0, 0]; const k = Math.min(1, (l - 0.18) / 0.77) / l; return [x * k, y * k]; };
@@ -56,11 +56,11 @@ export function tickPad(dt, g) {
   else if (g.mode === 'title') menue($('title'));
   else if (ui.isOpen()) { menue($('panel')); if (neu(BB) || neu(START) || neu(VIEW)) ui.close(); else if (neu(LB)) ui.blaettern(-1); else if (neu(RB)) ui.blaettern(1); }
   else if (g.mode === 'play') {
-    g.cam.yaw -= rx * Math.abs(rx) ** 0.4 * 2.7 * opt.kamera * dt; g.cam.pitch = clamp(g.cam.pitch + ry * 1.4 * opt.kamera * (opt.umkehren ? -1 : 1) * dt, 0.2, 1.25); g.cam.dist = clamp(g.cam.dist * Math.exp(((p.buttons[LT]?.value || 0) - (p.buttons[RT]?.value || 0)) * 1.3 * dt), 18, 75);
+    g.schau(rx * Math.abs(rx) ** 0.4 * 2.7 * opt.kamera * dt, ry * (g.imKopf() ? 2 : 1.4) * opt.kamera * (opt.umkehren ? -1 : 1) * dt); g.cam.dist = clamp(g.cam.dist * Math.exp(((p.buttons[LT]?.value || 0) - (p.buttons[RT]?.value || 0)) * 1.3 * dt), 18, 75);
     if (g.build) geh = baue(dt, g, lx, ly, an, neu, los);
     else {
       cur = null; geh = [lx, ly];
-      if (neu(A)) ui.act(); else if (neu(X)) g.toggleRide(); else if (neu(Y)) ui.toggleBuild(); else if (neu(START)) ui.open('opt'); else if (neu(VIEW)) ui.open('karte'); else if (neu(LB) || neu(RB)) ui.blaettern(0);
+      if (neu(A)) ui.act(); else if (neu(X)) g.toggleRide(); else if (neu(Y)) ui.toggleBuild(); else if (neu(RS)) ui.sicht(); else if (neu(START)) ui.open('opt'); else if (neu(VIEW)) ui.open('karte'); else if (neu(LB) || neu(RB)) ui.blaettern(0);
       else if (neu(HOCH)) ui.open('werkzeug'); else if (neu(RECHTS)) ui.open('mond'); else if (neu(RUNTER)) ui.open('ware'); else if (neu(LINKS)) ui.open('fund');
     }
   }

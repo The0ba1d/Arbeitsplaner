@@ -7,7 +7,7 @@ export const U = {
   grid: { value: 0 }, focus: { value: new THREE.Vector3() }, ring: { value: new THREE.Vector4(0, 0, 2, 0) },
   sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, amb: { value: new THREE.Color() },
   skyTop: { value: new THREE.Color() }, skyHor: { value: new THREE.Color() }, skyGnd: { value: new THREE.Color() }, fogCol: { value: new THREE.Color() }, fogR: { value: new THREE.Vector2(80, 340) },
-  belt: { value: 0 }, bfocus: { value: 0 },
+  belt: { value: 0 }, bfocus: { value: 0 }, ego: { value: 0 },
 };
 
 export const NOISE = `
@@ -173,7 +173,7 @@ const FA = [[0.4, 0.4, 0.4], [4.2, 0.85, 4.2], [1.1, 1.1, 1.1], [0.95, 0.13, 0.9
 const FB = [[1.7, 1.7, 1.7], [1.3, 0.45, 1.3], [5, 5, 5], [6, 0.4, 6], [6, 0.35, 6], [1, 1, 1], [3.5, 1.4, 3.5], [1.2, 1.2, 1.2], [2, 2, 2], [2.6, 2.6, 2.6]];
 const arr = a => `vec3[10](${a.map(v => `vec3(${v.map(x => x.toFixed(3))})`)})`;
 const SURF_PARS = `
-varying float vGlow;flat varying float vArt;centroid varying float vOcc;varying vec3 vLoc;uniform float uNight;uniform vec3 uRim,uFocus,uTop,uHor,uGnd;varying vec3 vWp;uniform highp sampler3D uNoise;
+varying float vGlow;flat varying float vArt;centroid varying float vOcc;varying vec3 vLoc;uniform float uNight;uniform float uEgo;uniform vec3 uRim,uFocus,uTop,uHor,uGnd;varying vec3 vWp;uniform highp sampler3D uNoise;
 const vec3 FA[10]=${arr(FA)};const vec3 FB[10]=${arr(FB)};
 ${SKYENV}`;
 const SURF = `
@@ -242,7 +242,7 @@ export function clay(sway = 0, opt = {}, fade = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, ...opt });
   m.defines.USE_CLAY = ''; m.shadowSide = THREE.DoubleSide;
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTime: U.time, uNight: U.night, uRim: U.rim, uFocus: U.focus, uTop: U.skyTop, uHor: U.skyHor, uGnd: U.skyGnd, uNoise });
+    Object.assign(s.uniforms, { uTime: U.time, uNight: U.night, uRim: U.rim, uFocus: U.focus, uEgo: U.ego, uTop: U.skyTop, uHor: U.skyHor, uGnd: U.skyGnd, uNoise });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow,surf;attribute vec3 loc;varying float vGlow;flat varying float vArt;centroid varying float vOcc;varying vec3 vLoc;uniform float uTime;varying vec3 vWp;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vGlow=glow;vArt=floor(surf+.01);vOcc=clamp((surf-vArt-.05)/.85,0.,1.);vLoc=dot(loc,loc)>0.?loc:position;
@@ -252,7 +252,7 @@ export function clay(sway = 0, opt = {}, fade = false) {
         #endif` : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + SURF_PARS)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      ${fade ? `{vec3 f=uFocus+vec3(0.,1.4,0.),ab=cameraPosition-f;float t=clamp(dot(vWp-f,ab)/dot(ab,ab),0.,1.);float d=distance(vWp,f+ab*t);float a=mix(smoothstep(2.6,5.2,d),1.,1.-smoothstep(.006,.035,t));
+      ${fade ? `{vec3 f=uFocus+vec3(0.,1.4,0.),ab=cameraPosition-f;float t=clamp(dot(vWp-f,ab)/dot(ab,ab),0.,1.);float d=distance(vWp,f+ab*t);float a=mix(smoothstep(2.6,5.2,d),1.,1.-smoothstep(.006,.035,t));if(uEgo>.5)a=smoothstep(.9,2.3,distance(vWp,cameraPosition)); // aus den Augen gesehen weicht nur, was direkt im Gesicht hängt
       ivec2 q=ivec2(gl_FragCoord.xy)&3;int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);if(a*16.5<float(m[q.y*4+q.x])+.9)discard;}` : ''}`)
       .replace('#include <emissivemap_fragment>', SURF)
       .replace('#include <opaque_fragment>', `{float nv=saturate(dot(normal,normalize(vViewPosition))),up=.55+.45*inverseTransformDirection(normal,viewMatrix).y;

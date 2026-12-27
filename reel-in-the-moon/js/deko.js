@@ -52,7 +52,7 @@ class Sorte {
       let n = f.n; if (lose && !this.immer) { n = Math.round(n * S.dichte * smooth(weit, weit * 0.55, d)); if (!n) continue; }
       if (this.dunkel && Math.hypot(f.x - licht.x, f.z - licht.z) < licht.r + f.r) { this.dunkel.instanceMatrix.array.set(n === f.n ? f.M : f.M.subarray(0, n * 16), c * 16); c += n; }
       _kugel.center.set(f.x, f.y, f.z); _kugel.radius = f.r + 4; if (!_sicht.intersectsSphere(_kugel)) continue;
-      const fein = d < S.fein * this.fein, m = fein ? this.nah : this.fern, o = fein ? a : b;
+      const fein = d < S.fein * this.fein * STUFE.blick, m = fein ? this.nah : this.fern, o = fein ? a : b;
       m.instanceMatrix.array.set(n === f.n ? f.M : f.M.subarray(0, n * 16), o * 16); m.instanceColor.array.set(n === f.n ? f.C : f.C.subarray(0, n * 3), o * 3); if (fein) a += n; else b += n;
     }
     const lade = (m, n) => { m.visible = n > 0; if (!n) return; for (const [at, k] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) { at.clearUpdateRanges(); at.addUpdateRange(0, n * k); at.needsUpdate = true; } };
@@ -64,7 +64,7 @@ export const bestand = new THREE.Group();
 bestand.updateMatrixWorld = () => { // wird vor jedem Bild aufgerufen, rechnet aber nur nach merklicher Bewegung
   const s = clamp(quality.level, 0, 3), c = sun.shadow.camera, r = Math.max(c.right, c.top) * 1.42, L = _alt;
   if (!bestand.neu && L.s === s && L.r === r && L.fov === camera.fov * camera.aspect && L.p.distanceToSquared(camera.position) < 2.2 && Math.abs(L.q.dot(camera.quaternion)) > 0.99985 && Math.abs(L.l - U.level.value) < 0.5 && Math.abs(L.f - U.fogR.value.y) < 12) return;
-  bestand.neu = false; L.s = s; L.r = r; L.fov = camera.fov * camera.aspect; L.p.copy(camera.position); L.q.copy(camera.quaternion); L.l = U.level.value; L.f = U.fogR.value.y;
+  bestand.neu = false; STUFE.blick = Math.min(1, 0.36 / Math.tan(camera.fov * Math.PI / 360)); L.s = s; L.r = r; L.fov = camera.fov * camera.aspect; L.p.copy(camera.position); L.q.copy(camera.quaternion); L.l = U.level.value; L.f = U.fogR.value.y;
   camera.updateMatrixWorld(); _sicht.setFromProjectionMatrix(_vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const licht = { x: sun.target.position.x, z: sun.target.position.z, r }; for (const a of sorten) a.fuelle(STUFE[s], licht);
 };

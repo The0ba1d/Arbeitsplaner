@@ -109,7 +109,7 @@ export function setDay(t, focus, tint) {
   U.rim.value.copy(U.skyHor.value).lerp(_c.set('#ffffff'), 0.3);
   U.fogCol.value.copy(U.skyHor.value); scene.fog.color.copy(U.skyHor.value); scene.fog.near = U.fogR.value.x; scene.fog.far = U.fogR.value.y;
   // Nahe Schatten dort, wo die Kamera hinsieht, so eng wie der Abstand es erlaubt
-  camera.getWorldDirection(_f); _p.copy(focus); const D = _d.copy(focus).sub(camera.position).length(); if (_d.dot(_f) < D * 0.96) _p.copy(camera.position).addScaledVector(_f, 34);
+  camera.getWorldDirection(_f); _p.copy(focus); const D = _d.copy(focus).sub(camera.position).length(); if (_d.dot(_f) < D * 0.96 && !U.ego.value) _p.copy(camera.position).addScaledVector(_f, 34);
   const S = D < 38 ? 32 : D < 62 ? 46 : 66; if (S !== half) { half = S; Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S }); sun.shadow.camera.updateProjectionMatrix(); GFX[0].y = S * 2; }
   aim(sun, _p, S * 2);
   const now = performance.now(); if (far.visible && (now > farT || farP.distanceToSquared(_p) > 64 || farD.distanceToSquared(U.sunDir.value) > 4e-5)) { farT = now + 2000; farP.copy(_p); farD.copy(U.sunDir.value); aim(far, _p, FAR * 2); far.shadow.needsUpdate = true; }

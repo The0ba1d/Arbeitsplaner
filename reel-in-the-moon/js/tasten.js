@@ -6,7 +6,7 @@ export const AKTIONEN = [
   ['vor', 'Nach vorn', 'KeyW'], ['zurueck', 'Nach hinten', 'KeyS'], ['links', 'Nach links', 'KeyA'], ['rechts', 'Nach rechts', 'KeyD'],
   ['nutzen', 'Benutzen', 'KeyE'], ['fahren', 'Ein- und aussteigen', 'KeyF'], ['bauen', 'Bauen', 'KeyB'], ['drehen', 'Drehen', 'KeyR'], ['abriss', 'Abreißen', 'KeyX'],
   ['werkzeug', 'Werkstatt', 'KeyT'], ['mond', 'Mond', 'KeyO'], ['fund', 'Fundbuch', 'KeyL'], ['karte', 'Karte', 'KeyM'], ['koop', 'Koop', 'KeyK'],
-  ['kameraL', 'Kamera nach links', 'Comma'], ['kameraR', 'Kamera nach rechts', 'Period'],
+  ['sicht', 'Sicht wechseln', 'KeyV'], ['kameraL', 'Kamera nach links', 'Comma'], ['kameraR', 'Kamera nach rechts', 'Period'],
 ];
 const VOR = Object.fromEntries(AKTIONEN.map(a => [a[0], a[2]]));
 export const code = a => opt.tasten[a] || VOR[a];
