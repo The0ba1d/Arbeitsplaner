@@ -9,3 +9,4 @@ export const FIGUREN = uebersetzt([
   { id: 'rosa', name: 'Rosa', art: 'Waschbärin', desc: 'Wirft nichts weg. Irgendwann passt jedes Teil zu irgendwas.' },
   { id: 'knut', name: 'Knut', art: 'Robbe', desc: 'War schon überall und hat unterwegs am liebsten Pause gemacht.' },
 ], 'art', 'desc');
+export const figur = id => FIGUREN.some(f => f.id === id) ? id : 'ole'; // nur bekannte Namen, auch aus dem Netz

@@ -116,7 +116,8 @@ export function coopMenu() {
 }
 // ---- Figur wählen: auf dem Titelbild, in den Optionen und im Koop-Menü
 let bilder = null;
-function portraets() { if (bilder) return; bilder = makeThumbs(FIGUREN.map(f => ['f_' + f.id, [M.otter(COATS[g.slot], f.id).body], 0.42, 0.86, 0.02, 0.12]), 360); }
+function portraets() { if (bilder) return; bilder = makeThumbs(FIGUREN.map(f => ['f_' + f.id, [pose(f.id)], 0.42, 0.7, 0, 0.12]), 360); }
+function pose(id) { const { pl, o, fell, stufe } = M.oleFigur(COATS[g.slot], id); stufe(); fell.visible = false; o.liL.rotation.x = o.liR.rotation.x = id === 'pelle' ? -1.14 : -0.98; o.luL.rotation.x = o.luR.rotation.x = 0.86; o.al.rotation.z = -0.1; o.ar.rotation.z = 0.1; o.head.rotation.y = -0.12; return pl; } // wach und mit offenen Augen
 export function werbild() { const f = FIGUREN.find(f => f.id === g.figur) || FIGUREN[0], b = $('wer'); b.children[1].textContent = f.name; const k = makeThumbs([['x', [M.otter(COATS[g.slot], f.id).head], 0.35, 0.7, -0.02, 0.05]], 192).x; if (k) { b.children[0].src = k; thumbs.t0 = k; dirty = true; } }
 export function figuren() {
   const c = $('dcard'); c.classList.add('breit'); c.innerHTML = `<h2>${tx('Wer geht an den Strand?')}</h2><p>${tx('Alle können dasselbe. Nimm, wen du magst, wechseln geht jederzeit.')}</p><div class="wahl">${FIGUREN.map(f => `<button data-f="${f.id}"><img alt=""><b>${f.name}</b><i>${f.art}</i><span>${f.desc}</span></button>`).join('')}</div><div class="btns"><button class="buy" data-zu>${tx('Fertig')}</button></div>`;

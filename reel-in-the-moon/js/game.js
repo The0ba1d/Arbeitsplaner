@@ -307,7 +307,7 @@ export class Game {
     const c = this.cam, T = this.time, w = c.w || 0, zug = H.zug = damp(H.zug || 0, this.collecting ? 1 : 0, 8, dt), dy = angDamp(0, c.yaw - (H.yaw ?? c.yaw), 1, 1); H.yaw = c.yaw; H.nach = clamp(damp(H.nach || 0, clamp(dy / Math.max(dt, 0.004) * 0.02, -0.1, 0.1), 9, dt), -0.1, 0.1);
     const s = Math.sin(c.geh), k = Math.abs(Math.cos(c.geh)), eng = camera.aspect < 1 ? 0.62 : 1, harke = Math.sin(T * 7) * zug, hub = Math.sin(T * 1.7) * 0.008;
     H.position.set(H.nach * 0.8, -c.hoch * 0.05, 0); H.rotation.set(0, H.nach * 0.6, 0);
-    if (H.t) { H.r.position.set(0.34 * eng, -0.36 + hub - k * 0.03 * w + harke * 0.02, -0.72 - harke * 0.07); H.r.rotation.set(0.12 + harke * 0.12 - c.hoch * 0.1, 0.05 + s * 0.03 * w, 0.1); H.t.rotation.set(0.62 + harke * 0.1, 0, 0); } else { H.r.position.set(0.31 * eng, -0.33 + hub + s * 0.045 * w, -0.66 - s * 0.09 * w - Math.max(0, harke) * 0.12); H.r.rotation.set(s * 0.12 * w, 0, 0); }
+    if (H.t) { H.r.position.set(0.36 * eng, -0.4 + hub - k * 0.03 * w + zug * 0.04, -0.78 - harke * 0.05 - zug * 0.08); H.r.rotation.set(-0.42 - zug * 0.55 + harke * 0.16, 0.12 + s * 0.03 * w, 0.16 + harke * 0.05); H.t.rotation.set(Math.PI - (this.s.tool === 2 ? 0.75 : 0.12), 0, 0); H.t.scale.setScalar(0.8); } else { H.r.position.set(0.31 * eng, -0.33 + hub + s * 0.045 * w, -0.66 - s * 0.09 * w - Math.max(0, harke) * 0.12); H.r.rotation.set(s * 0.12 * w, 0, 0); }
     H.l.position.set(-0.31 * eng, -0.35 - hub - s * 0.045 * w - (H.t ? 0.06 : 0), -0.66 + s * 0.09 * w - Math.max(0, -harke) * (H.t ? 0 : 0.12)); H.l.rotation.set(-s * 0.12 * w, 0, 0);
   }
   dropAvatar(A) { scene.remove(A.pl); for (const k in A.vg) scene.remove(A.vg[k]); }
