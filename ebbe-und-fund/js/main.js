@@ -1,4 +1,6 @@
-import { initRenderer, buildTerrain, buildWater, buildDecor, render, setQuality, quality, resize, renderer, scene, camera, setDay, U } from './gfx.js';
+import { initRenderer, render, setQuality, quality, resize, scene } from './gfx.js';
+import { buildTerrain, buildWater } from './welt.js';
+import { buildDecor } from './deko.js';
 import { Game, freshState, hooks } from './game.js';
 import * as ui from './ui.js';
 import * as audio from './audio.js';

@@ -4,7 +4,9 @@ import { REGIONS, ITEMS, GOLD, TOOLS, VEHICLES, UPGRADES, BUILD, BD, COLLECTOR_R
 import { height, regionAt, randomSpot, SPOTS, FIND_POS, spotAt, PLACES, CELL, B } from './world.js';
 import { clamp, lerp, smooth, damp, angDamp, ease, TAU } from './util.js';
 import * as M from './models.js';
-import { scene, camera, clay, U, setDay, tickSky, obstacles, clearDeco, moon, quality, finalPass, water } from './gfx.js';
+import { scene, camera, clay, U, setDay, quality, finalPass } from './gfx.js';
+import { tickSky, moon, water } from './welt.js';
+import { obstacles, clearDeco } from './deko.js';
 import { play } from './audio.js';
 
 const UP = Object.fromEntries(UPGRADES.map(u => [u.id, u])), VD = Object.fromEntries(VEHICLES.map(v => [v.id, v]));
