@@ -14,11 +14,17 @@ export const SOIL_B = [
   ` },
   { size: 13, glsl: `// Weicher blaugrauer Schlick: lange Rippel, Moosschimmer, helle Muschelstücke
     vec3 r=rip(u,11.,240.);float p=ss(.0,.62,r.x)*(1.-ss(.7,1.,r.x)),m=ss(.0,.36,fb(u+.61,6.,233.)+n2*.3),w=ss(-.1,.5,fb(u+.17,4.,239.)+n2*.2);h=p*.045*r.y*(1.-.6*m)+n1*.09;
-    c=mix(C(134.,160.,178.),C(208.,222.,226.),clamp(.52+n1*.55+n2*.22+(p-.5)*.34,0.,1.));c=mix(c,C(226.,228.,218.),w*.42);c=mix(c,mix(C(98.,146.,150.),C(160.,196.,170.),clamp(.5+n2+n3,0.,1.))*(.9+n3*.4),m*.62);h+=m*(.03+n3*.025);c*=1.+n3*.1;rg=.9;
+    c=mix(C(122.,152.,186.),C(200.,218.,236.),clamp(.52+n1*.55+n2*.22+(p-.5)*.34,0.,1.));c=mix(c,C(226.,228.,218.),w*.42);c=mix(c,mix(C(92.,136.,164.),C(150.,192.,196.),clamp(.5+n2+n3,0.,1.))*(.9+n3*.4),m*.62);h+=m*(.03+n3*.025);c*=1.+n3*.1;rg=.9;
     sc(u,22.,262.,0,.2,6.3,0.);c=mix(c*(1.-.3*gS),mix(C(108.,130.,146.),C(206.,216.,222.),gI.x)*(.62+gH*22.*1.7),gD);h+=gH*.6*gD;sc(u,13.,271.,0,.07,6.3,0.);c=mix(c*(1.-.35*gS),mix(C(98.,122.,142.),C(176.,194.,206.),gI.x)*(.62+gH*13.*1.7),gD);h+=gH*.6*gD;rg=mix(rg,.6,gD);
     sc(u,17.,281.,5,.1,6.3,0.);c=mix(c*(1.-.3*gS),mix(C(232.,214.,206.),C(255.,248.,240.),gI.x)*(.7+gH*17.*1.9),gD);h+=gH*.5*gD;
   ` },
-  { size: 11, glsl: `// Mondstaub
-    vec3 v=vo(u*9.,9.,250.);float d=v.x;h=n1*.1-ss(.3,.1,d)*.05*step(v.z,.5);c=mix(C(178.,172.,216.),C(236.,232.,252.),clamp(.5+n1*.6+n2*.4,0.,1.))*(1.+n3*.1);em=ss(.06,.0,v.y-v.x)*ss(.1,.4,fb(u,3.,255.));
+  { size: 14, glsl: `// Mondstaub: geharkte Ringe wie im Steingarten, kleine Krater, Sternenstaub
+    vec3 v=vo(u*3.,3.,250.);float zg=step(.42,v.z),d=v.x,q=ss(.34,.3,d)*zg,ri=sin(d*150.)*q,kr=0.,ks=0.;
+    vec3 a=vo(u*9.+n2*.05,9.,253.);float ar=.16+.2*fract(a.z*7.3);kr+=ss(ar,ar*.35,a.x)*step(a.z,.5);ks+=ss(ar*.22,0.,abs(a.x-ar))*step(a.z,.5);
+    a=vo(u*23.,23.,257.);ar=.14+.2*fract(a.z*5.1);kr+=.45*ss(ar,ar*.35,a.x)*step(a.z,.45);ks+=.45*ss(ar*.25,0.,abs(a.x-ar))*step(a.z,.45);kr*=1.-q;ks*=1.-q;
+    float w=fb(u+.31,5.,261.),bl=ss(-.05,.45,fb(u+.73,4.,265.)+n2*.25);h=n1*.09+ri*.022-kr*.06+ks*.03+n3*.008;
+    c=mix(C(150.,152.,206.),C(234.,232.,252.),clamp(.55+n1*.45+n2*.25+w*.25,0.,1.));c=mix(c,C(134.,146.,214.),bl*.42);c=mix(c,C(255.,240.,214.),ss(.2,.6,w-n1*.3)*.35);c*=1.+ri*.1+ks*.16-kr*.2+n3*.1;rg=.85;
+    sc(u,24.,271.,0,.12,6.3,0.);c=mix(c*(1.-.3*gS),mix(C(150.,150.,204.),C(240.,238.,255.),gI.x)*(.65+gH*24.*1.7),gD);h+=gH*.5*gD;
+    vec3 st=vo(u*31.,31.,277.);float gl=ss(.13,.02,st.x)*step(.8,st.z);c=mix(c,C(255.,244.,206.),gl);em=gl*.9+ss(.25,.7,fb(u+.5,9.,281.))*bl*.16;
   ` },
 ];
