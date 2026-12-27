@@ -141,7 +141,7 @@ export class Game {
     if (this.guest ? this.tiles.has(key(cx, cz)) : !this.canPlace(cx, cz)) return null; if (!free && !this.pay(this.buildCost(id))) return null;
     const t = this.mkTile(id, cx, cz, dir); if (id === 'hopper') t.buf = buf || {}; if (id === 'collector') t.spot = spotAt(t.x, t.z); this.count[id] = (this.count[id] || 0) + 1; this.tiles.set(key(cx, cz), t); this.list.push(t); clearDeco(t.x, t.z);
     for (const it of [...(this.grid.get(this.gk(t.x, t.z)) || [])]) if (Math.abs(it.x - t.x) < 1.3 && Math.abs(it.z - t.z) < 1.3) { this.unlist(it); if (it.t !== GOLD && !this.guest) this.dead.push([this.time + 3, it]); }
-    if (id !== 'belt') { this.mg[id] ||= [M.machineGeo[id](), M.machineMove[id]?.()]; const g = new THREE.Group(), a = new THREE.Mesh(this.mg[id][0], clay(0, id === 'hopper' ? { side: THREE.DoubleSide } : {})); a.castShadow = a.receiveShadow = true; g.add(a); if (this.mg[id][1]) { const b = new THREE.Mesh(this.mg[id][1], clay()); b.castShadow = true; g.add(b); t.mv = b; if (id === 'washer' || id === 'polisher') b.position.y = id === 'washer' ? 1.25 : 1.55; if (id === 'packer') b.position.y = 1.8; if (id === 'washer') b.rotation.z = Math.PI / 2; } g.position.set(t.x, t.y, t.z); g.rotation.y = Math.atan2(DX[dir], DZ[dir]); this.mach.add(g); t.obj = g; t.born = free ? -9 : this.time; }
+    if (id !== 'belt') { this.mg[id] ||= [M.machineGeo[id](), M.machineMove[id]?.()]; const g = new THREE.Group(), a = new THREE.Mesh(this.mg[id][0], clay(0, id === 'hopper' ? { side: THREE.DoubleSide } : {})); a.castShadow = a.receiveShadow = true; g.add(a); if (this.mg[id][1]) { const b = new THREE.Mesh(this.mg[id][1], clay()); b.castShadow = true; g.add(b); t.mv = b; if (id === 'washer' || id === 'polisher') b.position.y = id === 'washer' ? 1.25 : 1.55; if (id === 'packer') b.position.y = 1.8; if (id === 'washer') b.rotation.z = Math.PI / 2; } const zr = M.machineGear[id]; if (zr) { const c = t.zr = new THREE.Mesh(this.mg.zr ||= M.gearGeo(), clay()); c.castShadow = true; c.position.set(zr[0], zr[1], zr[2]); c.scale.setScalar(zr[3]); g.add(c); } g.position.set(t.x, t.y, t.z); g.rotation.y = Math.atan2(DX[dir], DZ[dir]); this.mach.add(g); t.obj = g; t.born = free ? -9 : this.time; }
     this.beltDirty = true; this.emit('p', BUILD.indexOf(BD[id]), cx, cz, dir); return t;
   }
   remove(cx, cz) {
@@ -188,7 +188,7 @@ export class Game {
     for (const b of this.bm) b[1].instanceMatrix.needsUpdate = b[2].instanceMatrix.needsUpdate = true;
   }
   drawTiles() {
-    const h = CELL / 2, T = this.time;
+    const h = CELL / 2, T = this.time; this.setFein(); this.tickProps(T);
     for (const t of this.list) {
       if (Math.abs(t.x - this.pos.x) > 150 || Math.abs(t.z - this.pos.z) > 150) { if (t.obj) t.obj.visible = Math.abs(t.x - this.pos.x) < 260; continue; }
       for (const L of t.side ? [t.items, t.side] : [t.items]) for (const it of L) {
@@ -197,9 +197,10 @@ export class Game {
         const pk = it.f & 4; this.put(pk ? this.PARCEL : it.t, x, y, z, it.t * 1.7 + (it.f & 2 ? T * 1.5 : 0), (pk ? 0.95 : 0.88) * (1 + Math.min(0.35, (it.n - 1) * 0.03)) * (it.f & 1 ? 1.06 : 1));
       }
       if (!t.obj) continue; t.obj.visible = true; t.kick = Math.max(0, t.kick - this.dt * 3.5); const mv = t.mv, bs = clamp((T - t.born) * 3.4, 0, 1), el = bs < 1 ? 1 + Math.sin(bs * Math.PI) * 0.22 : 1; t.obj.scale.set(bs * (2 - el), bs * el, bs * (2 - el));
+      if (t.zr) t.zr.rotation.x += this.dt * (t.items.length ? 3.2 : 0.35);
       if (t.kind === 'collector') { mv.rotation.y = T * 1.6 * (t.spot ? 2.2 : 1); mv.position.y = Math.sin(T * 5 + t.cx) * 0.06 - t.kick * 0.12; if (Math.random() < 0.03 * (t.spot ? 2 : 1)) { const a = Math.random() * TAU; this.puff(t.x + Math.cos(a) * 1.8, t.y + 0.2, t.z + Math.sin(a) * 1.8, 1, REGIONS[regionAt(t.x, t.z)].sand, 0.8); } }
       else if (t.kind === 'washer') { mv.rotation.x = T * 5; if (t.items.length && Math.random() < 0.08) this.puff(t.x + (Math.random() - 0.5) * 1.6, t.y + 2.6, t.z + (Math.random() - 0.5) * 1.6, 1, '#e8f8ff', 1); }
-      else if (t.kind === 'polisher') { mv.rotation.x = T * 9; if (t.kick > 0.8) this.puff(t.x, t.y + 1.2, t.z, 1, '#fff2a8', 0.8); }
+      else if (t.kind === 'polisher') { mv.rotation.x = T * 6; if (t.kick > 0.8) this.puff(t.x, t.y + 1.2, t.z, 1, '#fff2a8', 0.8); }
       else if (t.kind === 'packer') mv.position.y = 2.0 - Math.sin(Math.min(1, t.kick * 1.2) * Math.PI) * 0.62;
       else if (t.kind === 'splitter') mv.rotation.y = lerp(mv.rotation.y, (t.rr - t.dir) * Math.PI / 2, 0.15);
       else if (t.kind === 'balloon') { mv.position.y = 0.35 + Math.sin(T * 1.1 + t.cx) * 0.22 + t.kick * -0.15; mv.rotation.y = Math.sin(T * 0.3 + t.cz) * 0.3; }
@@ -289,16 +290,31 @@ export class Game {
 
   // ---- Gebäude, Möwen, Krebse, Mondseil
   initProps() {
-    const add = (g, x, z, rot = 0, y = 0, s = 1) => { const m = new THREE.Mesh(g, clay()); m.position.set(x, height(x, z) + y, z); m.rotation.y = rot; m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; scene.add(m); return m; }, P = PLACES;
-    this.tower = add(M.lighthouse(), P.turm.x, P.turm.z, 0.5); add(M.market(), P.markt.x, P.markt.z, 0); add(M.workshop(), P.werkstatt.x, P.werkstatt.z, P.werkstatt.rot); add(M.garage(), P.garage.x, P.garage.z, P.garage.rot); add(M.winchBase(), P.winde.x, P.winde.z, 0.6);
-    this.drum = add(M.winchDrum(), P.winde.x, P.winde.z, 0.6, 2.25); this.drum.rotation.order = 'YXZ';
+    this.props = []; const P = PLACES, geo = new Map(), add = (f, x, z, rot = 0, y = 0, s = 1, key) => { let g = key && geo.get(key); if (!g) { g = f(); if (key) geo.set(key, g); } const m = new THREE.Mesh(g, clay()); m.position.set(x, height(x, z) + y, z); m.rotation.y = rot; m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; scene.add(m); this.props.push([m, f, key]); return m; };
+    this.tower = add(M.lighthouse, P.turm.x, P.turm.z, 0.5); add(M.market, P.markt.x, P.markt.z, 0); const wk = add(M.workshop, P.werkstatt.x, P.werkstatt.z, P.werkstatt.rot); add(M.garage, P.garage.x, P.garage.z, P.garage.rot); add(M.winchBase, P.winde.x, P.winde.z, 0.6);
+    this.drum = add(M.winchDrum, P.winde.x, P.winde.z, 0.6, 2.25); this.drum.rotation.order = 'YXZ';
     this.topY = this.tower.position.y + 17.5; this.beam = new THREE.Mesh(M.beamGeo(), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { n: U.night }, vertexShader: 'varying float z;varying vec3 nn,vv;void main(){z=position.z;vec4 p=modelViewMatrix*vec4(position,1.);nn=normalize(normalMatrix*normal);vv=normalize(-p.xyz);gl_Position=projectionMatrix*p;}', fragmentShader: 'uniform float n;varying float z;varying vec3 nn,vv;void main(){float f=pow(abs(dot(normalize(nn),normalize(vv))),1.6);gl_FragColor=vec4(vec3(1.,.88,.6)*f*n*.4*(1.-smoothstep(0.,60.,abs(z))),1.);}' })); this.beam.position.set(P.turm.x, this.topY, P.turm.z); scene.add(this.beam);
-    [[34, -14, -0.9, M.C.coral], [38, -9, -1.2, M.C.blue], [40.5, -3.5, -1.5, M.C.yellow], [-6, 34, 2.7, M.C.teal], [0, 37, 3.1, M.C.coral]].forEach(([x, z, r, c]) => add(M.strandkorb(c), x, z, r)); for (const [x, z, r, c, s] of [[-26, -20, 0.7, M.C.blue, 1.5], [-31, -14, 1.2, M.C.coral, 1.2], [46, 14, -0.6, M.C.yellow, 1.35], [-14, -140, 0.4, M.C.teal, 1.6], [38, -120, 2.1, M.C.coral, 1.4], [-34, -165, 1.2, M.C.blue, 1.7]]) { const b = add(M.boatGeo(c), x, z, r, -0.1, s); b.rotation.z = 0.2; }
-    for (const [x, z, r] of [[6, -10, 0], [24, -9, 2.6], [20, 14, 3.6], [-6, 8, 0], [-2, 24, 1]]) add(M.lampGeo(), x, z, r); const fl = add(M.flagsGeo(14, 17), 15, -10.8, 0, 5.2);
-    const pier = add(M.pierGeo(), 44, -20, 1.9); pier.position.y = 1.5;
+    this.vane = add(M.vaneGeo, P.turm.x, P.turm.z, 0); this.vane.position.y = this.topY + 3.5;
+    this.gears = M.workGears.map(([x, y, z, s], i) => { const m = add(M.signGear, P.werkstatt.x, P.werkstatt.z, 0, 0, s, 'zahn'); wk.add(m); m.position.set(x, y, z); m.rotation.order = 'YXZ'; m.rotation.x = -0.41; m.zeit = i ? -1 : 1; return m; });
+    // Rauch: Werkstatt und Häuschen am Leuchtturm
+    wk.updateMatrixWorld(); this.tower.updateMatrixWorld(); this.kamin = [v3(1.87, 7.6, -0.95).applyMatrix4(wk.matrixWorld), v3(-5.6, 6.5, -0.25).applyMatrix4(this.tower.matrixWorld)]; this.rauch = 0;
+    [[34, -14, -0.9, M.C.coral], [38, -9, -1.2, M.C.blue], [40.5, -3.5, -1.5, M.C.yellow], [-6, 34, 2.7, M.C.teal], [0, 37, 3.1, M.C.coral]].forEach(([x, z, r, c]) => add(() => M.strandkorb(c), x, z, r, 0, 1, 'korb' + c)); for (const [x, z, r, c, s] of [[-26, -20, 0.7, M.C.blue, 1.5], [-31, -14, 1.2, M.C.coral, 1.2], [46, 14, -0.6, M.C.yellow, 1.35], [-14, -140, 0.4, M.C.teal, 1.6], [38, -120, 2.1, M.C.coral, 1.4], [-34, -165, 1.2, M.C.blue, 1.7]]) { const b = add(() => M.boatGeo(c), x, z, r, -0.1, s, 'boot' + c); b.rotation.z = 0.2; }
+    for (const [x, z, r] of [[6, -10, 0], [24, -9, 2.6], [20, 14, 3.6], [-6, 8, 0], [-2, 24, 1]]) add(M.lampGeo, x, z, r, 0, 1, 'lampe'); this.flags = add(() => M.flagsGeo(14, 17), 15, -10.8, 0, 5.2);
+    this.pier = add(M.pierGeo, 44, -20, 1.9); this.pier.position.y = 1.5;
     // Seil zum Mond mit Laternen
-    this.rope = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 5, 1), new THREE.MeshBasicMaterial({ color: '#c98f55', fog: false }), 40); this.rope.frustumCulled = false; scene.add(this.rope); this.lan = new THREE.InstancedMesh(new M.Geo().add(M.sph(1, 12, 9), '#ffd36b', { glow: 1.2 }).add(M.cyl(0.4, 0.4, 0.5, 8), M.C.coral, { p: [0, 1.1, 0] }).build(), clay(), 24); this.lan.frustumCulled = false; scene.add(this.lan);
+    this.rope = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 10, 1), new THREE.MeshBasicMaterial({ color: '#c98f55', fog: false }), 40); this.rope.frustumCulled = false; scene.add(this.rope); this.lan = new THREE.InstancedMesh(M.lampionGeo(), clay(), 24); this.lan.frustumCulled = false; scene.add(this.lan);
     this.finds = new THREE.InstancedMesh(M.findGeo(), clay(), FINDS.length); this.finds.castShadow = true; this.finds.frustumCulled = false; scene.add(this.finds); this.findT = 0;
+  }
+  tickProps(T) { // Wetterfisch, Zahnräder, Wimpel und Rauch
+    this.vane.rotation.y = 0.6 + Math.sin(T * 0.31) * 0.7 + Math.sin(T * 0.83) * 0.25; for (const g of this.gears) g.rotation.z = T * 0.35 * g.zeit; this.flags.rotation.x = Math.sin(T * 1.3) * 0.12 + Math.sin(T * 2.9) * 0.05;
+    this.rauch -= this.dt; if (this.rauch < 0) { this.rauch = 0.26; for (const k of this.kamin) if (this.puffs.length < 200 && Math.hypot(k.x - camera.position.x, k.z - camera.position.z) < 130) this.puffs.push({ x: k.x, y: k.y, z: k.z, vx: 0.5 + Math.random() * 0.5, vy: 2.7 + Math.random() * 0.5, vz: (Math.random() - 0.5) * 0.4, t: 0, d: 1.9 + Math.random() * 0.7, s: 0.22 + Math.random() * 0.2, c: U.night.value > 0.5 ? '#c9c6e6' : '#fff4e4' }); }
+  }
+  setFein() { // Stufe 0 bekommt sparsame Modelle, alles darüber die feinen
+    const f = quality.level ? 2 : 0; if (f === (this.feinL ??= M.detail())) return; this.feinL = f; M.detail(f); const neu = (m, g) => { m.geometry.dispose(); m.geometry = g; }, geo = new Map();
+    this.im.forEach((m, i) => neu(m, i === this.PARCEL ? M.parcelGeo() : M.itemGeo[ITEMS[i].id]())); this.bm.forEach(b => neu(b[1], b[0] ? M.beltCurveFrame(b[0]) : M.beltFrame())); neu(this.finds, M.findGeo()); neu(this.lan, M.lampionGeo()); for (const r of this.ramps) neu(r.obj, geo.get('rampe') || (geo.set('rampe', M.rampGeo()), geo.get('rampe')));
+    for (const [m, fn, key] of this.props) { let g = key && geo.get(key); if (!g) { g = fn(); if (key) geo.set(key, g); } neu(m, g); }
+    for (const m of [this.pier, this.vane, this.finds, ...this.gears, ...this.ramps.map(r => r.obj)]) m.castShadow = f > 0;
+    this.mg = {}; for (const t of this.list) if (t.obj) { this.mg[t.kind] ||= [M.machineGeo[t.kind](), M.machineMove[t.kind]?.()]; neu(t.obj.children[0], this.mg[t.kind][0]); if (t.mv) neu(t.mv, this.mg[t.kind][1]); if (t.zr) neu(t.zr, this.mg.zr ||= M.gearGeo()); }
   }
   initAmbient() {
     const mk = (g, n) => { const m = new THREE.InstancedMesh(g, clay(), n); m.frustumCulled = false; m.castShadow = true; scene.add(m); return m; };
