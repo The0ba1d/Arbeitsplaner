@@ -123,16 +123,16 @@ function aim(l, focus, size) { // am Raster ausrichten, damit Kanten nicht flimm
 }
 
 // ---- Vorschaubilder aus den echten 3D-Modellen
-export function makeThumbs(list, size = 192) {
+export function makeThumbs(list, size = 256) {
   const cv = document.createElement('canvas'); let r;
   try { r = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, preserveDrawingBuffer: true }); } catch { return {}; }
   r.setSize(size, size, false); r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 1.06;
   const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 100), out = {}, k = new THREE.DirectionalLight('#fff1d8', 3); k.position.set(2, 4, 3); s.add(k, new THREE.HemisphereLight('#dff0ff', '#f0cfa5', 2));
   const n = U.night.value, sk = [U.skyTop, U.skyHor, U.skyGnd, U.rim].map(u => [u, u.value.clone()]), lv = GFX[0].x; U.night.value = 0.4; ['#8fc4ea', '#fff0dc', '#b08c6c', '#fff4e6'].forEach((c, i) => sk[i][0].value.set(c)); GFX[0].x = 2;
-  for (const [id, geos, yaw = 0.6, zoom = 1, dy = 0] of list) {
+  for (const [id, geos, yaw = 0.6, zoom = 1, dy = 0, auf = 0.42] of list) {
     const g = new THREE.Group(); for (const e of geos) { if (!e) continue; const [geo, p, rot] = e.isBufferGeometry ? [e] : e; const m = new THREE.Mesh(geo, clay()); if (p) m.position.set(...p); if (rot) m.rotation.set(...rot); g.add(m); }
     g.rotation.y = yaw; s.add(g); const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3()), rad = b.getSize(new THREE.Vector3()).length() / 2;
-    const d = rad / Math.sin(12 * Math.PI / 180) * 0.92 * zoom; c.y += rad * dy; cam.position.set(c.x, c.y + d * 0.42, c.z + d * 0.9); cam.lookAt(c); r.render(s, cam); out[id] = cv.toDataURL('image/png'); s.remove(g);
+    const d = rad / Math.sin(12 * Math.PI / 180) * 0.92 * zoom; c.y += rad * dy; cam.position.set(c.x, c.y + d * auf, c.z + d * 0.9); cam.lookAt(c); r.render(s, cam); out[id] = cv.toDataURL('image/png'); s.remove(g);
   }
   U.night.value = n; for (const [u, c] of sk) u.value.copy(c); GFX[0].x = lv; r.dispose(); r.forceContextLoss(); return out;
 }

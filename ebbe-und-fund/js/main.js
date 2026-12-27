@@ -94,7 +94,7 @@ function readInput() { const k = (...a) => a.some(c => keys.has(c)) ? 1 : 0; con
 let lastR = 0, lastT = 0, slowF = 0, frames = 0, spent = 0;
 function loop(t) {
   requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; lastR = performance.now(); const dt = Math.min(raw || 0.016, 0.1); readInput(); g.step(dt); net?.tick(); g.draw(dt); ui.tickUI(dt); render();
-  if (document.hidden || g.mode !== 'play' || raw > 0.5) return; frames++; spent += raw; if (spent > 3) { const fps = frames / spent; frames = spent = 0; if (fps < 40 && g.s.quality < 0) { if (++slowF >= 2) { slowF = 0; if (quality.ratio > 0.75) { quality.ratio -= 0.2; resize(); } else if (quality.level > 0) setQuality(quality.level - 1); } } else slowF = 0; }
+  if (document.hidden || raw > 3) return; frames++; spent += raw; if (spent > 3) { const fps = frames / spent; frames = spent = 0; if (fps < 40 && g.s.quality < 0) { if (++slowF >= 2) { slowF = 0; if (fps > 15 && quality.ratio > 0.75) { quality.ratio -= 0.2; resize(); } else if (quality.level > 0) setQuality(quality.level - 1); } } else slowF = 0; }
 }
 // Verdecktes Fenster: Bilder pausieren, aber die gemeinsame Welt läuft weiter
 setInterval(() => { if (!net) return; const n = performance.now(); let d = Math.min(3, (n - lastR) / 1000); if (d < 0.3) return; lastR = n; if (g.mode === 'cine') { for (; d > 0; d -= 0.1) g.tickCamera(0.1); } else for (; d > 0; d -= 0.1) { g.input.x = g.input.z = 0; g.step(0.1); if (g.guest) g.tickPeers(0.1); } net.tick(); }, 100);

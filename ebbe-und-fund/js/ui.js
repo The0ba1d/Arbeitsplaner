@@ -24,7 +24,7 @@ export function initUI(game, terrain, a) {
 export function buildThumbs() {
   const it = k => M.itemGeo[k](), o = M.otter();
   thumbs = makeThumbs([
-    ['t0', [[o.head, [0, 0, 0], [-0.55, 0, 0]]], 0.3, 0.8], ...TOOLS.slice(1).map((t, i) => ['t' + (i + 1), [[M.toolGeo[i + 1](), [0, 0, 0], [0, 0, 0.35]]], 0.5, 0.72, -0.34]),
+    ['t0', [[o.head, [0, 0, 0], [-0.12, 0, 0]]], 0.35, 0.62, -0.06, 0.05], ...TOOLS.slice(1).map((t, i) => ['t' + (i + 1), [[M.toolGeo[i + 1](), [0, 0, 0], [0, 0, 0.35]]], 0.5, 0.72, -0.34]),
     ['v0', [M.vehicleGeo.wagen(), ...[[0.72, 0.38, -1.2], [-0.72, 0.38, -1.2], [0.72, 0.38, -2.6], [-0.72, 0.38, -2.6]].map(p => [M.wheelGeo.wagen(), p])], 0.8],
     ['v1', [M.vehicleGeo.buggy(), ...[[1.05, 0.6, 1.05], [-1.05, 0.6, 1.05], [1.05, 0.6, -1.1], [-1.05, 0.6, -1.1]].map(p => [M.wheelGeo.buggy(), p])], 0.7],
     ['v2', [M.vehicleGeo.gleiter(), [M.propGeo(), [0, 1.75, -1.55]]], 0.7],

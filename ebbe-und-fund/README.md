@@ -36,12 +36,29 @@ Im Spiel „Zusammen spielen“ wählen, Welt öffnen und Freunde über Steam od
 | `js/game.js` | Spielzustand, Sammeln, Förderband-Simulation, Bauen, Figur, Kamera |
 | `js/net.js` | Koop: Gastgeber, Gäste, Übertragung über Steam oder lokal |
 | `desktop/` | Desktop-Hülle (Electron) und Verbindung zum Steam-Client |
-| `js/models.js` | Alle 3D-Modelle als Code |
+| `js/models.js` | Sammelpunkt aller 3D-Modelle. Alles ist Code, es gibt keine Modell- oder Bilddateien |
+| `js/geo.js`, `js/formen.js`, `js/m-form.js` | Farben, Grundformen, Oberflächenarten `K` |
+| `js/m-ole.js`, `js/leben.js`, `js/m-figuren.js` | Ole samt Fell und Bewegung, Tiere, Werkzeuge, Fahrzeuge |
+| `js/m-bauten.js`, `js/m-masch.js`, `js/m-fund.js` | Gebäude, Bänder und Maschinen, Fundstücke |
+| `js/m-natur.js`, `js/deko.js` | Pflanzen, Steine, Wracks und ihre Verteilung, Priele, Hindernisse |
 | `js/gfx.js` | Auflösung und Grafikstufen, Licht, Schatten, Tageslauf, Vorschaubilder |
 | `js/knete.js` | Material mit gemalten Oberflächenarten, Schattenfilter, gemeinsame Shader-Werte |
 | `js/bild.js` | Nachbearbeitung: Verdeckung, Lichtstrahlen, Tiefenunschärfe, Bloom, Farbstimmung |
 | `js/welt.js`, `js/welt-tex.js` | Himmel, Mond, Wolken, Gelände, Wasser und die beim Start gebackenen Muster dafür |
 | `js/ui.js`, `js/main.js`, `js/audio.js` | Oberfläche, Eingabe und Speichern, Klang |
+
+Wie das Spiel aussehen soll, steht in `STIL.md`.
+
+## Grafikstufen
+
+| Stufe | Auflösung | Dazu |
+| --- | --- | --- |
+| Schnell | reduziert | sparsame Modelle, ohne Nachbearbeitung |
+| Mittel | mittlere Pixeldichte | Nachbearbeitung |
+| Schön | volle Bildschirmauflösung, bis 9 Mio. Bildpunkte | Fell, feine Schatten, Verdeckung, Lichtstrahlen |
+| Kino | bis 1,5-fach über der Bildschirmauflösung je Achse, höchstens 16 Mio. Bildpunkte | Schatten mit 8192, dichteres Fell |
+
+Ohne eigene Wahl beginnt das Spiel mit „Schön“ (kleine Bildschirme: „Mittel“) und senkt die Stufe, wenn es ruckelt.
 
 Der Spielstand liegt in `localStorage` (`ebbe-und-fund-v1`). Neue Bauteile in `BUILD` immer hinten anhängen, weil Spielstände den Index speichern.
 
