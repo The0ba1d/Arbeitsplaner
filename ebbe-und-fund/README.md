@@ -40,6 +40,7 @@ Im Spiel „Zusammen spielen“ wählen, Welt öffnen und Freunde über Steam od
 | `js/gfx.js` | Auflösung und Grafikstufen, Licht, Schatten, Tageslauf, Vorschaubilder |
 | `js/knete.js` | Material mit gemalten Oberflächenarten, Schattenfilter, gemeinsame Shader-Werte |
 | `js/bild.js` | Nachbearbeitung: Verdeckung, Lichtstrahlen, Tiefenunschärfe, Bloom, Farbstimmung |
+| `js/welt.js`, `js/welt-tex.js` | Himmel, Mond, Wolken, Gelände, Wasser und die beim Start gebackenen Muster dafür |
 | `js/ui.js`, `js/main.js`, `js/audio.js` | Oberfläche, Eingabe und Speichern, Klang |
 
 Der Spielstand liegt in `localStorage` (`ebbe-und-fund-v1`). Neue Bauteile in `BUILD` immer hinten anhängen, weil Spielstände den Index speichern.
