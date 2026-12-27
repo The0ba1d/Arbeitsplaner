@@ -32,6 +32,8 @@ const tell = (...a) => { if (win && !win.isDestroyed()) win.webContents.send(...
 steam.onmsg = (id, s) => tell('msg', id, s); steam.onleft = id => tell('left', id); steam.onjoin = id => { tell('join', id); win?.show(); };
 app.on('second-instance', (_, argv) => { const id = lobbyFrom(argv); if (win?.isMinimized()) win.restore(); win?.focus(); if (id) tell('join', id); });
 ipcMain.handle('info', () => steam.info()); ipcMain.handle('create', (_, max) => steam.create(max)); ipcMain.handle('join', (_, id) => steam.join(id)); ipcMain.handle('pending', () => { const p = pending; pending = null; return p; });
+ipcMain.handle('system', () => steam.system()); ipcMain.handle('tippen', (_, a, b) => steam.type(a, b)); ipcMain.handle('erfolge', (_, ids, read) => steam.achievements(ids, read));
+ipcMain.handle('wolke-lesen', () => steam.cloudRead()); ipcMain.handle('wolke-schreiben', (_, t) => steam.cloudWrite(t)); ipcMain.on('wolke-loeschen', () => steam.cloudDelete());
 ipcMain.on('leave', () => steam.leave()); ipcMain.on('invite', () => steam.invite()); ipcMain.on('send', (_, id, s, rel) => steam.send(id, s, rel)); ipcMain.on('fullscreen', () => win?.setFullScreen(!win.isFullScreen())); ipcMain.on('quit', () => app.quit());
 app.whenReady().then(() => { protocol.handle('spiel', serve); session.defaultSession.setPermissionRequestHandler((_, what, ok) => ok(what === 'clipboard-sanitized-write')); steam.start(); open(); });
 app.on('window-all-closed', () => app.quit()); app.on('will-quit', () => steam.stop());

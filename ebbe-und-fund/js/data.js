@@ -1,4 +1,5 @@
 // Spieldaten: alles, was man zum Balancing anfassen will, steht hier.
+import { tx, dez, lang, uebersetzt } from './sprache.js';
 
 export const REGIONS = [
   { id: 'bucht', name: 'Leuchtturmbucht', sub: 'Hier fängt alles an', x: 0, z: 0, r: 62, h: 2.2, amp: 0.7,
@@ -53,14 +54,14 @@ export const VEHICLES = [
 ];
 
 export const UPGRADES = [
-  { id: 'tasche', name: 'Größerer Rucksack', desc: 'Mehr Platz für Fundstücke', base: 20, mul: 1.55, max: 30, eff: l => 20 * Math.pow(1.21, l) + l * 6, fmt: v => Math.floor(v) + ' Plätze' },
-  { id: 'stiefel', name: 'Gummistiefel', desc: 'Schneller zu Fuß und am Steuer', base: 35, mul: 1.9, max: 12, eff: l => 1 + l * 0.07, fmt: v => '+' + Math.round((v - 1) * 100) + ' % Tempo' },
-  { id: 'kraft', name: 'Kräftige Pfoten', desc: 'Fundstücke lösen sich schneller', base: 30, mul: 1.62, max: 30, eff: l => Math.pow(1.17, l), fmt: v => '×' + v.toFixed(2).replace('.', ',') },
-  { id: 'weite', name: 'Langer Arm', desc: 'Größerer Sammelkreis', base: 70, mul: 2.3, max: 12, eff: l => 1 + l * 0.04, fmt: v => '+' + Math.round((v - 1) * 100) + ' % Radius' },
-  { id: 'handel', name: 'Handelsgeschick', desc: 'Der Markt zahlt besser', base: 120, mul: 1.95, max: 25, eff: l => 1 + l * 0.12, fmt: v => '+' + Math.round((v - 1) * 100) + ' % Preis' },
-  { id: 'flut', name: 'Reiche Strömung', desc: 'Neues wird schneller angespült', base: 90, mul: 2.1, max: 12, eff: l => 1 + l * 0.2, fmt: v => '+' + Math.round((v - 1) * 100) + ' % Nachschub' },
-  { id: 'band', name: 'Schnelle Bänder', desc: 'Förderbänder laufen flotter', base: 200, mul: 2.2, max: 12, region: 1, eff: l => 1 + l * 0.16, fmt: v => '+' + Math.round((v - 1) * 100) + ' % Tempo' },
-  { id: 'sammler', name: 'Fleißige Sammler', desc: 'Sammler graben mehr aus', base: 350, mul: 1.95, max: 24, region: 1, eff: l => Math.pow(1.18, l), fmt: v => '×' + v.toFixed(2).replace('.', ',') + ' Ausbeute' },
+  { id: 'tasche', name: 'Größerer Rucksack', desc: 'Mehr Platz für Fundstücke', base: 20, mul: 1.55, max: 30, eff: l => 20 * Math.pow(1.21, l) + l * 6, fmt: v => tx('{0} Plätze', Math.floor(v)) },
+  { id: 'stiefel', name: 'Gummistiefel', desc: 'Schneller zu Fuß und am Steuer', base: 35, mul: 1.9, max: 12, eff: l => 1 + l * 0.07, fmt: v => tx('+{0} % Tempo', Math.round((v - 1) * 100)) },
+  { id: 'kraft', name: 'Kräftige Pfoten', desc: 'Fundstücke lösen sich schneller', base: 30, mul: 1.62, max: 30, eff: l => Math.pow(1.17, l), fmt: v => '×' + dez(v.toFixed(2)) },
+  { id: 'weite', name: 'Langer Arm', desc: 'Größerer Sammelkreis', base: 70, mul: 2.3, max: 12, eff: l => 1 + l * 0.04, fmt: v => tx('+{0} % Radius', Math.round((v - 1) * 100)) },
+  { id: 'handel', name: 'Handelsgeschick', desc: 'Der Markt zahlt besser', base: 120, mul: 1.95, max: 25, eff: l => 1 + l * 0.12, fmt: v => tx('+{0} % Preis', Math.round((v - 1) * 100)) },
+  { id: 'flut', name: 'Reiche Strömung', desc: 'Neues wird schneller angespült', base: 90, mul: 2.1, max: 12, eff: l => 1 + l * 0.2, fmt: v => tx('+{0} % Nachschub', Math.round((v - 1) * 100)) },
+  { id: 'band', name: 'Schnelle Bänder', desc: 'Förderbänder laufen flotter', base: 200, mul: 2.2, max: 12, region: 1, eff: l => 1 + l * 0.16, fmt: v => tx('+{0} % Tempo', Math.round((v - 1) * 100)) },
+  { id: 'sammler', name: 'Fleißige Sammler', desc: 'Sammler graben mehr aus', base: 350, mul: 1.95, max: 24, region: 1, eff: l => Math.pow(1.18, l), fmt: v => tx('×{0} Ausbeute', dez(v.toFixed(2))) },
 ];
 
 // Bauteile. Jedes Bauteil ist ein Feld, durch das Ware laufen kann.
@@ -123,7 +124,7 @@ export const QUESTS = [
   { t: 'Öffne das Fluttor im Norden', d: 'Bring 40 Treibholz und 25 Muscheln zur Kiste am Tor.', at: 'tor', reward: 120, c: s => [s.tor, 1] },
   { t: 'Baue einen Trichter und ein Band', d: 'Führe das Band zu einer gelben Marktrampe und verkaufe so 20 Stücke.', at: 'rampe', reward: 200, c: s => [s.stat.beltSold, 20] },
   { t: 'Stelle einen Sammler auf eine Fundstelle', d: 'Die Strudel im Sand. Dort gräbt er dreimal so schnell.', at: 'spot', reward: 400, c: (s, g) => [g.countSpotCollectors(), 1] },
-  { t: 'Setz dich ans Steuer', d: 'Kaufe ein Fahrzeug und steig mit F ein.', at: 'garage', reward: 300, c: (s, g) => [g.rides().length ? 1 : 0, 1] },
+  { t: 'Setz dich ans Steuer', d: 'Kaufe ein Fahrzeug und steig ein.', at: 'garage', reward: 300, c: (s, g) => [g.rides().length ? 1 : 0, 1] },
   { t: 'Leg den Korallengarten frei', d: 'Zieh den Mond heran und liefere Seeglas und Bernstein ans Tor.', at: 'winde', reward: 1500, c: s => [s.tor, 2] },
   { t: 'Veredle 50 Stücke', d: 'Bau eine Waschanlage mitten in ein Band.', at: null, reward: 4000, c: s => [s.stat.refined, 50] },
   { t: 'Finde drei besondere Funde', d: 'Achte auf goldenes Glitzern im Sand.', at: null, reward: 5000, c: s => [s.finds.length, 3] },
@@ -136,14 +137,16 @@ export const QUESTS = [
   { t: 'Bring den Großen Vollmond', d: 'Alles beginnt von vorn, nur schöner.', at: 'winde', reward: 0, c: s => [s.pearls, 1] },
 ];
 
+uebersetzt(REGIONS, 'name', 'sub'); uebersetzt(ITEMS, 'name', 'viele'); for (const l of [TOOLS, VEHICLES, UPGRADES, BUILD]) uebersetzt(l, 'name', 'desc'); uebersetzt(FINDS, 'name', 'text'); uebersetzt(TORE, 'name', 'auf', 'sub'); uebersetzt(QUESTS, 't', 'd');
+
 export function fmt(n) {
   if (!isFinite(n)) return '∞';
   if (n < 0) return '-' + fmt(-n);
-  if (n < 10 && n % 1 > 0.05) return n.toFixed(1).replace('.', ',');
-  if (n < 1e5) return Math.floor(n).toLocaleString('de-DE');
-  const u = [[1e15, 'Brd.'], [1e12, 'Bio.'], [1e9, 'Mrd.'], [1e6, 'Mio.'], [1e3, 'Tsd.']];
+  if (n < 10 && n % 1 > 0.05) return dez(n.toFixed(1));
+  if (n < 1e5) return Math.floor(n).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US');
+  const u = lang === 'de' ? [[1e15, ' Brd.'], [1e12, ' Bio.'], [1e9, ' Mrd.'], [1e6, ' Mio.'], [1e3, ' Tsd.']] : [[1e15, 'Qa'], [1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
   for (const [k, s] of u) if (n >= k) {
     const v = n / k;
-    return (v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : Math.floor(v).toString()).replace('.', ',') + ' ' + s;
+    return dez(v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : Math.floor(v)) + s;
   }
 }

@@ -1,6 +1,7 @@
 // Spiellogik und alles, was sich in der Welt bewegt.
 import * as THREE from 'three';
 import { REGIONS, ITEMS, GOLD, TOOLS, VEHICLES, UPGRADES, BUILD, BD, COLLECTOR_RATE, SPOT_BONUS, FINDS, FIND_BONUS, QUESTS, TORE, FULLMOON_COST, COATS, fmt } from './data.js';
+import { tx } from './sprache.js';
 import { height, regionAt, randomSpot, SPOTS, FIND_POS, spotAt, PLACES, CELL, B } from './world.js';
 import { clamp, lerp, smooth, damp, angDamp, ease, TAU } from './util.js';
 import * as M from './models.js';
@@ -26,6 +27,9 @@ const packItem = i => i.on ? [i.t, i.r, i.x, i.z] : [i.t, i.r];
 const r2 = v => Math.round(v * 100) / 100;
 export const hooks = { toast() {}, float() {}, region() {}, note() {}, quest() {}, cine() {}, refresh() {} };
 
+// Hinweis aus einem Bauauftrag: deutscher Text und Zahl, übersetzt wird erst beim Empfänger
+export const melde = ([a, b, n]) => hooks.toast(tx(String(a)), tx(String(b), typeof n === 'number' ? fmt(n) : ''));
+
 export class Game {
   // snap: Weltstand vom Gastgeber. Dann ist dieses Spiel Gast und bittet den Gastgeber um jede Änderung.
   constructor(s, snap = null) {
@@ -37,7 +41,7 @@ export class Game {
     s.tiles.forEach((d, i) => { const t = this.place(BUILD[d[0]].id, d[1], d[2], d[3], true, d[4]), L = snap?.lanes[i]; if (t && L) { t.items = L[0].map(unpack); if (t.side) t.side = (L[1] || []).map(unpack); } else if (!t && !snap) { const c = this.buildCost(BUILD[d[0]].id); s.money += c; this.zurueck = (this.zurueck || 0) + c; } }); this.snap = null; // was nicht mehr passt, wird erstattet
     this.home = this.pos.clone(); this.pos.set(-37, 0, 37); this.yaw = 2.5; this.pos.y = height(this.pos.x, this.pos.z);
   }
-  enter() { if (height(this.home.x, this.home.z) < this.level + 0.1 || gesperrt(this.home.x, this.home.z, this.s.tor)) this.home.set(4, 0, 8); if (this.zurueck) { hooks.toast('Die Welt ist zusammengewachsen', 'Bauteile, die nicht mehr passen, sind erstattet: +' + fmt(this.zurueck) + ' Taler.'); this.zurueck = 0; } this.pos.copy(this.home); this.pos.y = height(this.pos.x, this.pos.z); this.yaw = 0; this.mode = 'play'; this.camSnap = 0.01; this.beltDirty = true; }
+  enter() { if (height(this.home.x, this.home.z) < this.level + 0.1 || gesperrt(this.home.x, this.home.z, this.s.tor)) this.home.set(4, 0, 8); if (this.zurueck) { hooks.toast(tx('Die Welt ist zusammengewachsen'), tx('Bauteile, die nicht mehr passen, sind erstattet: +{0} Taler.', fmt(this.zurueck))); this.zurueck = 0; } this.pos.copy(this.home); this.pos.y = height(this.pos.x, this.pos.z); this.yaw = 0; this.mode = 'play'; this.camSnap = 0.01; this.beltDirty = true; }
   // ---- Werte
   up(id) { return UP[id].eff(this.s.up[id] || 0); }
   upCost(id) { const u = UP[id]; return Math.ceil(u.base * Math.pow(u.mul, this.s.up[id] || 0)); }
@@ -58,7 +62,7 @@ export class Game {
   buyTool(i) { if (i !== this.s.tool + 1 || !TOOLS[i]) return false; if (this.guest) return this.ask(TOOLS[i].cost, 'tool', i); if (!this.pay(TOOLS[i].cost)) return false; this.s.tool = i; this.calc(); this.setTool(); this.emit('n', this.actor?.slot ?? 0, 'tool', i); if (this.actor) hooks.note(this.actor.slot, 'tool', i); if (!this.actor) play.buy(); this.burst((this.actor || this).pos, 16, '#ffd24d'); hooks.refresh(); return true; }
   buyVehicle(id) { if (this.s.vehicles.includes(id)) return false; if (this.guest) return this.ask(VD[id].cost, 'veh', id); if (!this.pay(VD[id].cost)) return false; this.s.vehicles.push(id); this.calc(); const i = VEHICLES.indexOf(VD[id]); this.emit('n', this.actor?.slot ?? 0, 'veh', i); if (this.actor) { hooks.note(this.actor.slot, 'veh', i); this.net.tell(this.actor, 'ride', id); } else { play.buy(); this.ride(id); } hooks.refresh(); return true; }
   ride(id) { if (id && this.vehicle === id) id = null; this.vehicle = id; for (const k in this.vg) this.vg[k].visible = k === id; if (id) { this.burst(this.pos, 14, '#fff4dc'); this.vehPos = null; } this.calc(); hooks.refresh(); }
-  toggleRide() { const l = this.s.vehicles; if (!l.length) { hooks.toast('Noch kein Fahrzeug', 'In der Werkstatt gibt es den ersten Bollerwagen.'); return; } this.ride(this.vehicle ? null : (this.lastVeh && l.includes(this.lastVeh) ? this.lastVeh : l[l.length - 1])); if (this.vehicle) this.lastVeh = this.vehicle; }
+  toggleRide() { const l = this.s.vehicles; if (!l.length) { hooks.toast(tx('Noch kein Fahrzeug'), tx('In der Werkstatt gibt es den ersten Bollerwagen.')); return; } this.ride(this.vehicle ? null : (this.lastVeh && l.includes(this.lastVeh) ? this.lastVeh : l[l.length - 1])); if (this.vehicle) this.lastVeh = this.vehicle; }
   // ---- Mond
   moonCost() { return this.s.moon < 5 ? REGIONS[this.s.moon + 1].cost : FULLMOON_COST; }
   windMoon() {
@@ -69,10 +73,10 @@ export class Game {
     const R = REGIONS[this.s.moon]; this.setBuild(null); this.mode = 'cine'; this.cine = { t: 0, from: this.level, to: R.level, r: this.s.moon, p0: camera.position.clone(), l0: this.cam.look.clone() }; play.moon(); hooks.cine(true);
   }
   // ---- Tore: Der Mond legt ein Gebiet trocken, das Tor dorthin öffnet sich erst für Ware aus dem Gebiet davor
-  erstTor() { const T = TORE[this.s.moon]; if (!this.actor) play.no(); hooks.toast('Erst das Tor, dann der Mond', T.name + ': Es fehlen noch ' + this.fehltText() + '.'); }
+  erstTor() { const T = TORE[this.s.moon]; if (!this.actor) play.no(); hooks.toast(tx('Erst das Tor, dann der Mond'), tx('{0}: Es fehlen noch {1}.', T.name, this.fehltText())); }
   bedarf(r = this.s.tor + 1) { return r <= 5 && r > this.s.tor && r <= this.s.moon ? TORE[r].waren : null; } // was das nächste Tor gerade annimmt
   fehlt(t) { const b = this.bedarf(); return b?.[t] ? Math.max(0, b[t] - (this.s.lager[t] || 0)) : 0; }
-  fehltText() { return Object.keys(this.bedarf() || {}).filter(t => this.fehlt(t)).map(t => fmt(this.fehlt(t)) + ' ' + (this.fehlt(t) !== 1 && ITEMS[t].viele || ITEMS[t].name)).join(' und '); }
+  fehltText() { return Object.keys(this.bedarf() || {}).filter(t => this.fehlt(t)).map(t => fmt(this.fehlt(t)) + ' ' + (this.fehlt(t) !== 1 && ITEMS[t].viele || ITEMS[t].name)).join(tx(' und ')); }
   liefere(t, n) { const m = Math.min(n, this.fehlt(t)); if (m > 0) this.s.lager[t] = (this.s.lager[t] || 0) + m; return m; }
   oeffne() { // nur beim Gastgeber
     const r = this.s.tor + 1; this.s.tor = r; this.s.lager = {}; this.calc(); this.emit('o', r); this.startTor(r);
@@ -126,7 +130,7 @@ export class Game {
   collectAt(x, z, r, power, dt) {
     const full = this.bagN + this.pend.size >= this.v.cap; let hit = 0; const c = Math.ceil(r / 6);
     for (let a = -c; a <= c; a++) for (let b = -c; b <= c; b++) { const S = this.grid.get(this.gk(x + a * 6, z + b * 6)); if (!S) continue; for (const it of S) { const d2 = (it.x - x) ** 2 + (it.z - z) ** 2; if (d2 > r * r || it.r > this.s.tor) continue; hit++; if (full && it.t !== GOLD) continue; it.hp -= power * dt; it.wob = 1; if (it.hp <= 0) this.take(it); } }
-    if (full && hit && this.time > (this.fullT || 0)) { this.fullT = this.time + 6; hooks.float('Rucksack voll', this.pos.x, this.pos.y + 3.4, this.pos.z, 'full'); play.no(); }
+    if (full && hit && this.time > (this.fullT || 0)) { this.fullT = this.time + 6; hooks.float(tx('Rucksack voll'), this.pos.x, this.pos.y + 3.4, this.pos.z, 'full'); play.no(); }
     return hit;
   }
   take(it) {
@@ -238,16 +242,16 @@ export class Game {
   buildHover(cell) {
     const b = this.build; if (!b) return; b.b = cell; const g = this.ghost; g.count = 0; if (!cell) { if (this.ghostM) this.ghostM.visible = false; return; }
     const put = (cx, cz, d, ok) => { const x = cx * CELL, z = cz * CELL, h = CELL / 2, he = [0, 1, 2, 3].map(q => height(x + DX[q] * h, z + DZ[q] * h)), X = (d + 1) % 4; _m.set(DX[X], 0, DX[d], x, (he[X] - he[(X + 2) % 4]) / CELL, 1, (he[d] - he[(d + 2) % 4]) / CELL, height(x, z) + 0.25, DZ[X], 0, DZ[d], z, 0, 0, 0, 1); if (g.count < 700) { g.setMatrixAt(g.count, _m); g.setColorAt(g.count++, _col.set(ok === 2 ? '#5aa9e6' : ok ? '#2fc49a' : '#f0564a')); } };
-    if (b.kind === 'remove') { const l = b.a ? this.path(b.a, cell) : [[...cell, 0]]; for (const c of l) { const t = this.tiles.get(key(c[0], c[1])); put(c[0], c[1], 0, t && t.kind !== 'ramp' ? 0 : 2); } b.info = 'Abreißen, volle Erstattung'; }
-    else if (b.kind === 'belt') { const l = this.path(b.a || cell, cell); let n = 0, bad = 0, x = 0; l.forEach((c, i) => { const t = this.tiles.get(key(c[0], c[1])), ok = this.canPlace(c[0], c[1]); if (ok) n++; else if (this.canCross(l, i)) x++; else if (!t) bad++; put(c[0], c[1], c[2], t ? 2 : ok); }); const cost = n * BD.belt.cost + x * BD.cross.cost; b.info = n + (n === 1 ? ' Feld, ' : ' Felder, ') + fmt(cost) + ' Taler' + (x ? ', ' + x + (x === 1 ? ' Kreuzung' : ' Kreuzungen') : '') + (bad ? ', ' + bad + ' blockiert' : ''); b.bad = cost > this.s.money; }
-    else { const ok = this.canPlace(...cell), c = this.buildCost(b.kind), sp = b.kind === 'collector' && spotAt(cell[0] * CELL, cell[1] * CELL); put(cell[0], cell[1], b.dir, ok && this.s.money >= c); this.ghostM.visible = true; this.ghostM.position.set(cell[0] * CELL, height(cell[0] * CELL, cell[1] * CELL), cell[1] * CELL); this.ghostM.rotation.y = Math.atan2(DX[b.dir], DZ[b.dir]); b.info = fmt(c) + ' Taler' + (sp ? ', Fundstelle: dreifaches Tempo' : '') + (!ok ? ', hier nicht möglich' : ''); b.bad = !ok || this.s.money < c; const t = this.tiles.get(key(...cell)); if (t) { b.bad = false; b.info = t.tor ? 'Annahmekiste am Tor: Bänder hierher führen' : t.kind === 'ramp' ? 'Marktrampe: Bänder hierher führen' : BD[t.kind].name + ' steht hier, Drehen ändert die Richtung'; } }
+    if (b.kind === 'remove') { const l = b.a ? this.path(b.a, cell) : [[...cell, 0]]; for (const c of l) { const t = this.tiles.get(key(c[0], c[1])); put(c[0], c[1], 0, t && t.kind !== 'ramp' ? 0 : 2); } b.info = tx('Abreißen, volle Erstattung'); }
+    else if (b.kind === 'belt') { const l = this.path(b.a || cell, cell); let n = 0, bad = 0, x = 0; l.forEach((c, i) => { const t = this.tiles.get(key(c[0], c[1])), ok = this.canPlace(c[0], c[1]); if (ok) n++; else if (this.canCross(l, i)) x++; else if (!t) bad++; put(c[0], c[1], c[2], t ? 2 : ok); }); const cost = n * BD.belt.cost + x * BD.cross.cost; b.info = tx(n === 1 ? '{0} Feld, {1} Taler' : '{0} Felder, {1} Taler', n, fmt(cost)) + (x ? ', ' + tx(x === 1 ? '{0} Kreuzung' : '{0} Kreuzungen', x) : '') + (bad ? ', ' + tx('{0} blockiert', bad) : ''); b.bad = cost > this.s.money; }
+    else { const ok = this.canPlace(...cell), c = this.buildCost(b.kind), sp = b.kind === 'collector' && spotAt(cell[0] * CELL, cell[1] * CELL); put(cell[0], cell[1], b.dir, ok && this.s.money >= c); this.ghostM.visible = true; this.ghostM.position.set(cell[0] * CELL, height(cell[0] * CELL, cell[1] * CELL), cell[1] * CELL); this.ghostM.rotation.y = Math.atan2(DX[b.dir], DZ[b.dir]); b.info = tx('{0} Taler', fmt(c)) + (sp ? ', ' + tx('Fundstelle: dreifaches Tempo') : '') + (!ok ? ', ' + tx('hier nicht möglich') : ''); b.bad = !ok || this.s.money < c; const t = this.tiles.get(key(...cell)); if (t) { b.bad = false; b.info = t.tor ? tx('Annahmekiste am Tor: Bänder hierher führen') : t.kind === 'ramp' ? tx('Marktrampe: Bänder hierher führen') : tx('{0} steht hier, Drehen ändert die Richtung', BD[t.kind].name); } }
     g.instanceMatrix.needsUpdate = true; if (g.instanceColor) g.instanceColor.needsUpdate = true;
   }
   buildDown(cell) { if (this.build) { this.build.a = cell; this.buildHover(cell); } }
   buildUp() {
     const b = this.build; if (!b || !b.b || !b.a) { if (b) b.a = null; return; } const cell = b.b, a = b.a; b.a = null;
     if (this.guest) { this.net.cmd(['b', b.kind, b.dir, b.flip ? 1 : 0, ...a, ...cell]); play.place(); return; }
-    const r = this.commit(b, a, cell); if (r.note) hooks.toast(...r.note); r.done ? play.place() : play.no(); hooks.refresh(); this.buildHover(cell);
+    const r = this.commit(b, a, cell); if (r.note) melde(r.note); r.done ? play.place() : play.no(); hooks.refresh(); this.buildHover(cell);
   }
   commit(b, a, cell) { // führt einen Bauauftrag aus, eigener oder der eines Gasts
     let done = 0, end = null, note = null;
@@ -258,7 +262,7 @@ export class Game {
       if (this.beltDirty) this.rebuildBelts();
       for (let i = 0; i < l.length; i++) { const c = l[i]; if (this.canCross(l, i)) { if (this.makeCross(c[0], c[1])) done++; continue; } if (this.tiles.has(key(c[0], c[1]))) continue; if (!this.canPlace(c[0], c[1])) continue; if (this.s.money < BD.belt.cost) { note = ['Zu wenig Taler', 'Das Band ist nur zum Teil fertig.']; break; } if (this.place('belt', c[0], c[1], c[2])) { done++; end = c; } }
       if (end) this.snapEnd(this.tiles.get(key(end[0], end[1])));
-    } else if (this.canPlace(...cell)) { const t = this.place(b.kind, cell[0], cell[1], b.dir); if (t) { done++; this.puff(t.x, t.y + 0.3, t.z, 8, '#fff4dc', 1.5); } else note = ['Zu wenig Taler', 'Es fehlen ' + fmt(this.buildCost(b.kind) - this.s.money) + '.']; }
+    } else if (this.canPlace(...cell)) { const t = this.place(b.kind, cell[0], cell[1], b.dir); if (t) { done++; this.puff(t.x, t.y + 0.3, t.z, 8, '#fff4dc', 1.5); } else note = ['Zu wenig Taler', 'Es fehlen {0}.', this.buildCost(b.kind) - this.s.money]; }
     return { done, note };
   }
   snapEnd(t) { // Bandende sucht sich Rampe, Ballon, Maschine oder Band in der Nachbarschaft
@@ -292,8 +296,8 @@ export class Game {
     let { x, z } = this.input; const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; } const c = Math.cos(this.cam.yaw), s = Math.sin(this.cam.yaw), wx = x * c + z * s, wz = -x * s + z * c, sp = this.v.speed, k = this.vehicle ? (this.vehicle === 'gleiter' ? 2.2 : 4.5) : 11;
     this.vel.x = damp(this.vel.x, wx * sp, k, dt); this.vel.z = damp(this.vel.z, wz * sp, k, dt);
     const n = Math.max(1, Math.ceil(Math.max(sp, Math.hypot(this.vel.x, this.vel.z)) * dt / 0.4)); let hitW = 0; for (let i = 0; i < n; i++) { const nx = this.pos.x + this.vel.x * dt / n, nz = this.pos.z + this.vel.z * dt / n; const a = this.blocked(nx, nz); if (!a) { this.pos.x = nx; this.pos.z = nz; } else { hitW = Math.max(hitW, a); if (!this.blocked(nx, this.pos.z)) { this.pos.x = nx; this.vel.z *= 0.8; } else if (!this.blocked(this.pos.x, nz)) { this.pos.z = nz; this.vel.x *= 0.8; } else { this.vel.multiplyScalar(0.5); if (l > 0.1 && a !== 2) { const q = Math.sign(wx * this.vel.z - wz * this.vel.x) || 1, sx = this.pos.x - wz * q * dt * 4, sz = this.pos.z + wx * q * dt * 4; if (!this.blocked(sx, sz)) { this.pos.x = sx; this.pos.z = sz; } } break; } } }
-    if (hitW === 2 && l > 0.1 && this.time > (this.wetT || 0)) { this.wetT = this.time + 9; hooks.toast('Hier ist das Meer noch zu tief', this.s.moon < 5 ? 'An der Mondwinde kannst du es weiter zurückziehen.' : 'Weiter draußen wohnt nur noch der Horizont.'); }
-    if (hitW === 3 && l > 0.1 && this.time > (this.torT || 0)) { this.torT = this.time + 9; const r = this.s.tor + 1; hooks.toast('Hier geht es noch nicht weiter', this.s.moon >= r ? TORE[r].name + ': Es fehlen ' + this.fehltText() + '. Die Kiste steht am Tor.' : 'Zieh zuerst an der Mondwinde das Meer zurück.'); }
+    if (hitW === 2 && l > 0.1 && this.time > (this.wetT || 0)) { this.wetT = this.time + 9; hooks.toast(tx('Hier ist das Meer noch zu tief'), tx(this.s.moon < 5 ? 'An der Mondwinde kannst du es weiter zurückziehen.' : 'Weiter draußen wohnt nur noch der Horizont.')); }
+    if (hitW === 3 && l > 0.1 && this.time > (this.torT || 0)) { this.torT = this.time + 9; const r = this.s.tor + 1; hooks.toast(tx('Hier geht es noch nicht weiter'), this.s.moon >= r ? tx('{0}: Es fehlen {1}. Die Kiste steht am Tor.', TORE[r].name, this.fehltText()) : tx('Zieh zuerst an der Mondwinde das Meer zurück.')); }
     const v = Math.hypot(this.vel.x, this.vel.z); this.moving = v; if (v > 0.4 && l > 0.05) this.yaw = angDamp(this.yaw, Math.atan2(this.vel.x, this.vel.z), this.vehicle && this.vehicle !== 'wagen' ? 6 : 13, dt);
     this.pos.y = damp(this.pos.y, this.groundY(this.pos.x, this.pos.z, this.vehicle), 16, dt);
     this.idle = v < 0.5 ? this.idle + dt : 0;
@@ -381,7 +385,7 @@ export class Game {
     for (const A of [this, ...this.peers.values()]) for (let i = 0, n = 0; i < 90 && n < 24; i++) { const a = Math.random() * TAU, d = 7 + Math.random() * 26, x = r2(A.pos.x + Math.cos(a) * d), z = r2(A.pos.z + Math.sin(a) * d); if (height(x, z) < this.level + 0.2 || gesperrt(x, z, this.s.tor) || this.tileAt(x, z) || obstacles.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < o.r * o.r)) continue; out.push([++this.gid, x, z]); n++; }
     this.startGold(out); this.emit('gold', out);
   }
-  startGold(l) { l.forEach(a => this.addGold(a)); play.quest(); hooks.toast('Springflut', 'Goldmuscheln! Sie bleiben nur 40 Sekunden liegen.', 'gold'); }
+  startGold(l) { l.forEach(a => this.addGold(a)); play.quest(); hooks.toast(tx('Springflut'), tx('Goldmuscheln! Sie bleiben nur 40 Sekunden liegen.'), 'gold'); }
   endGold() { for (const b of this.bonus) this.unlist(b); this.bonus = []; }
 
   tickPeers(dt) { // Mitspieler: Position kommt zwölfmal pro Sekunde, dazwischen wird weitergerechnet

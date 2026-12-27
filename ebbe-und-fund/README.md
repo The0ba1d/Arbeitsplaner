@@ -37,6 +37,9 @@ Im Spiel „Zusammen spielen“ wählen, Welt öffnen und Freunde über Steam od
 | `js/grenze.js` | Wände auf den Gebietsgrenzen, Lage der Tore und Kisten, Sperrregeln (reine Mathematik) |
 | `js/tor.js`, `js/m-tor.js` | Tore, Kisten, Nebel und Bojen in der Szene und ihre Modelle |
 | `js/game.js` | Spielzustand, Sammeln, Förderband-Simulation, Bauen, Figur, Kamera |
+| `js/sprache.js`, `js/en.js` | Deutsch und Englisch, der deutsche Satz ist der Schlüssel |
+| `js/opt.js`, `js/tasten.js`, `js/pad.js` | Einstellungen des Geräts, Tastenbelegung, Controller |
+| `js/erfolge.js`, `js/wolke.js` | Erfolge und Abgleich mit der Steam Cloud |
 | `js/net.js` | Koop: Gastgeber, Gäste, Übertragung über Steam oder lokal |
 | `desktop/` | Desktop-Hülle (Electron) und Verbindung zum Steam-Client |
 | `js/models.js` | Sammelpunkt aller 3D-Modelle. Alles ist Code, es gibt keine Modell- oder Bilddateien |
@@ -66,6 +69,14 @@ Ohne eigene Wahl beginnt das Spiel mit „Schön“ (kleine Bildschirme: „Mitt
 Der Spielstand liegt in `localStorage` (`ebbe-und-fund-v1`). Neue Bauteile in `BUILD` immer hinten anhängen, weil Spielstände den Index speichern.
 
 `three.js` (MIT) sowie Fredoka und Nunito (OFL) liegen mit Lizenz in `vendor/` und `fonts/`.
+
+## Texte, Eingabe, Steam
+
+**Texte.** Jeder sichtbare Satz läuft durch `tx('…')` und braucht eine Zeile in `js/en.js`. Fehlende Übersetzungen sammelt `fehlend` in `js/sprache.js`. Was Koop-Spieler einander schicken, bleibt deutsch und wird erst beim Empfänger übersetzt.
+
+**Eingabe.** Tasten stehen in `AKTIONEN` (`js/tasten.js`), Knöpfe in `js/pad.js`. Welches Zeichen auf einem Knopf steht, sagt `taste()`. Menüs brauchen für den Controller nichts Eigenes: Er springt zum nächsten Knopf in der gedrückten Richtung.
+
+**Steam.** Erfolge, Cloud und Bildschirmtastatur laufen über `desktop/steam.cjs`. Was in Steamworks einzutragen ist, steht in `desktop/STEAMWORKS.md`. Wurde auf zwei Geräten getrennt weitergespielt, fragt das Spiel beim Start, welcher Stand gilt.
 
 ## Tore
 

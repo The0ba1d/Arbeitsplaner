@@ -15,6 +15,7 @@
 <div id="title">
   <div class="logo"><h1 aria-label="Ebbe &amp; Fund"><span data-t="Ebbe">Ebbe</span> <i data-t="&amp;">&amp;</i> <span data-t="Fund">Fund</span></h1><p>Zieh den Mond heran. Schau, was das Meer verliert.</p></div>
   <div class="start"><button id="play" class="big" disabled>Das Meer läuft ein …</button><button id="coop" class="big duo" hidden>Zusammen spielen</button><div class="keys" id="keys"></div></div>
+  <button id="lang" hidden>English</button>
 </div>
 
 <div id="hud" hidden>
@@ -23,12 +24,12 @@
     <div class="quest card" id="quest"><h3 id="qt"></h3><p id="qd"></p><div class="bar"><i id="qb"></i></div><div class="qf"><span id="qn"></span><span id="qr"></span></div></div>
   </div>
   <div class="tr">
-    <button id="mini" aria-label="Karte öffnen (M)"><canvas width="264" height="264"></canvas></button>
+    <button id="mini" aria-label="Karte öffnen"><canvas width="264" height="264"></canvas></button>
     <div class="side">
-      <button class="rb" data-open="werkzeug" aria-label="Werkstatt (T)"><svg class="ic"><use href="#i-shop"/></svg><em id="dot"></em></button>
-      <button class="rb" data-open="mond" aria-label="Mond (O)"><svg class="ic"><use href="#i-moon"/></svg><em id="dotm"></em></button>
-      <button class="rb" data-open="fund" aria-label="Fundbuch (L)"><svg class="ic"><use href="#i-book"/></svg></button>
-      <button class="rb" data-open="koop" id="koopb" aria-label="Koop (K)" hidden><svg class="ic"><use href="#i-duo"/></svg></button>
+      <button class="rb" data-open="werkzeug" aria-label="Werkstatt"><svg class="ic"><use href="#i-shop"/></svg><em id="dot"></em></button>
+      <button class="rb" data-open="mond" aria-label="Mond"><svg class="ic"><use href="#i-moon"/></svg><em id="dotm"></em></button>
+      <button class="rb" data-open="fund" aria-label="Fundbuch"><svg class="ic"><use href="#i-book"/></svg></button>
+      <button class="rb" data-open="koop" id="koopb" aria-label="Koop" hidden><svg class="ic"><use href="#i-duo"/></svg></button>
       <button class="rb" data-open="opt" aria-label="Einstellungen"><svg class="ic"><use href="#i-gear"/></svg></button>
     </div>
   </div>
@@ -37,13 +38,13 @@
     <div class="dock" id="dock">
       <button class="slot" data-open="werkzeug" id="tool" aria-label="Werkzeuge"></button>
       <button class="bag" id="bag" data-open="ware" aria-label="Rucksack"><span><svg class="ic"><use href="#i-bag"/></svg><b id="bagn"></b></span><div class="bar"><i id="bagb"></i></div></button>
-      <button class="slot act" id="ride" aria-label="Fahrzeug (F)"></button>
-      <button class="slot act build" id="buildb" aria-label="Bauen (B)"><svg class="ic"><use href="#i-hammer"/></svg><small>Bauen</small></button>
+      <button class="slot act" id="ride" aria-label="Fahrzeug"></button>
+      <button class="slot act build" id="buildb" aria-label="Bauen"><svg class="ic"><use href="#i-hammer"/></svg><small>Bauen</small></button>
     </div>
     <div class="builder" id="builder" hidden>
       <div class="binfo" id="binfo"></div>
       <div class="brow"><div class="bcards" id="bcards"></div>
-      <div class="bact"><button id="brot" aria-label="Drehen (R)"><svg class="ic"><use href="#i-rot"/></svg><small>Drehen</small></button><button id="bdel" aria-label="Abreißen (X)"><svg class="ic"><use href="#i-trash"/></svg><small>Abreißen</small></button><button id="bok" class="ok" aria-label="Bauen beenden (B)"><svg class="ic"><use href="#i-check"/></svg><small>Fertig</small></button></div></div>
+      <div class="bact"><button id="brot" aria-label="Drehen"><svg class="ic"><use href="#i-rot"/></svg><small>Drehen</small></button><button id="bdel" aria-label="Abreißen"><svg class="ic"><use href="#i-trash"/></svg><small>Abreißen</small></button><button id="bok" class="ok" aria-label="Bauen beenden"><svg class="ic"><use href="#i-check"/></svg><small>Fertig</small></button></div></div>
     </div>
   </div>
   <div id="joy" hidden><i></i></div>

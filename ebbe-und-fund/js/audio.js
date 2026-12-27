@@ -1,19 +1,19 @@
 // Klang komplett aus WebAudio: Meer, Kalimba, kleine Belohnungstöne.
-let ac, master, music, sfx, sea, on = true, combo = 0, lastPick = 0;
+let ac, master, music, sfx, sea, meer, vol = { alles: 1, musik: 1, effekte: 1, meer: 1 }, on = true, combo = 0, lastPick = 0;
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], hz = n => 261.63 * Math.pow(2, n / 12);
 export function start() {
   if (ac) { ac.resume(); return; }
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-  master = ac.createGain(); master.gain.value = on ? 0.8 : 0; const comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
-  sfx = ac.createGain(); sfx.gain.value = 0.55; sfx.connect(master);
-  music = ac.createGain(); music.gain.value = 0.34; const dl = ac.createDelay(1), fb = ac.createGain(), lp = ac.createBiquadFilter(); dl.delayTime.value = 0.42; fb.gain.value = 0.36; lp.type = 'lowpass'; lp.frequency.value = 2200;
+  master = ac.createGain(); master.gain.value = 0.8 * vol.alles; const comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
+  sfx = ac.createGain(); sfx.gain.value = 0.55 * vol.effekte; sfx.connect(master);
+  music = ac.createGain(); music.gain.value = 0.34 * vol.musik; const dl = ac.createDelay(1), fb = ac.createGain(), lp = ac.createBiquadFilter(); dl.delayTime.value = 0.42; fb.gain.value = 0.36; lp.type = 'lowpass'; lp.frequency.value = 2200;
   music.connect(master); music.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(master);
   // Meeresrauschen
   const n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.2; }
-  n.buffer = b; n.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 620; sea = ac.createGain(); sea.gain.value = 0.1; const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 0.11; lg.gain.value = 0.055; lfo.connect(lg); lg.connect(sea.gain); lfo.start(); n.connect(f); f.connect(sea); sea.connect(master); n.start();
+  n.buffer = b; n.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 620; sea = ac.createGain(); sea.gain.value = 0.1; const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 0.11; lg.gain.value = 0.055; lfo.connect(lg); lg.connect(sea.gain); lfo.start(); n.connect(f); f.connect(sea); meer = ac.createGain(); meer.gain.value = vol.meer; sea.connect(meer); meer.connect(master); n.start();
   loop();
 }
-export function setOn(v) { on = v; if (master) master.gain.setTargetAtTime(v ? 0.8 : 0, ac.currentTime, 0.1); }
+export function setTon(v) { vol = v; on = v.alles > 0; if (!master) return; for (const [g, w] of [[master, 0.8 * v.alles], [music, 0.34 * v.musik], [sfx, 0.55 * v.effekte], [meer, v.meer]]) g.gain.setTargetAtTime(w, ac.currentTime, 0.05); }
 export function pause(p) { if (ac) p ? ac.suspend() : ac.resume(); }
 function pluck(f, t, v, out, dec = 1.1, type = 'sine') {
   const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), g2 = ac.createGain();

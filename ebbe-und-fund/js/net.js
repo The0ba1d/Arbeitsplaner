@@ -4,9 +4,10 @@ import { BUILD, VEHICLES, UPGRADES, FINDS, GOLD } from './data.js';
 import { height } from './world.js';
 import { gesperrt } from './grenze.js';
 import { play } from './audio.js';
-import { hooks } from './game.js';
+import { hooks, melde } from './game.js';
+import { tx } from './sprache.js';
 
-export const PROTO = 3, MAX = 4;
+export const PROTO = 4, MAX = 4;
 const PART = 200000, SILENCE = 20000; // Steam nimmt höchstens 1 MB je Paket
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, num = v => typeof v === 'number' && isFinite(v);
 const clean = n => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'Otter';
@@ -35,7 +36,7 @@ export class Net {
     if (this.over) return; const n = performance.now(), g = this.g;
     if (!this.host && n - this.seen > (g ? SILENCE : 12000)) return this.end(g ? 'Die Verbindung zum Gastgeber ist abgerissen.' : 'Der Gastgeber antwortet nicht. Stimmt der Code, und ist seine Welt noch offen?');
     if (!this.host && !g) { if (n > this.tH) { this.tH = n + 2000; this.post(this.tp.hostId, ['hi', PROTO, this.tp.name, this.nonce]); } return; }
-    if (this.host) for (const A of [...g.peers.values()]) if (n - A.seen > SILENCE) this.drop(A, 'ist nicht mehr erreichbar.');
+    if (this.host) for (const A of [...g.peers.values()]) if (n - A.seen > SILENCE) this.drop(A, '{0} ist nicht mehr erreichbar');
     if (this.host && n > this.tW) { this.tW = n + 250; if (g.peers.size) this.event(this.world()); }
     if (n > this.tP) { this.tP = n + 80; if (this.host) { const l = [[0, ...this.where(g)]]; for (const A of g.peers.values()) l.push([A.slot, A.to.x, A.to.z, A.toYaw, A.vel.x, A.vel.z, VEHICLES.findIndex(v => v.id === A.vehicle), A.collecting ? 1 : 0, A.fill]); for (const A of g.peers.values()) this.quick(A.id, ['p', l.filter(e => e[0] !== A.slot)]); } else this.quick(this.tp.hostId, ['p', this.where(g)]); }
     if (n > this.tF) { this.tF = n + 50; if (this.host) { for (const A of g.peers.values()) if (A.q.length) { this.post(A.id, ['e', A.q]); A.q = []; } } else if (this.q.length) { this.post(this.tp.hostId, ['c', this.q]); this.q = []; } }
@@ -52,7 +53,7 @@ export class Net {
     if (m[0] === 'hi') {
       if (A && A.nonce === m[3]) return; if (A) this.drop(A); if (m[1] !== PROTO) return this.post(id, ['no', 'Ihr habt verschiedene Versionen des Spiels. Bitte beide auf den neuesten Stand bringen.']);
       let slot = 1; while (g.peers.has(slot)) slot++; if (slot >= MAX) return this.post(id, ['no', 'Diese Welt ist mit vier Ottern schon voll.']);
-      const snap = g.snapshot(slot); A = g.addPeer(slot, clean(m[2])); Object.assign(A, { id, nonce: m[3], q: [['snap', snap, this.roster()]], bag: {}, seen: performance.now() }); this.sendRoster(A); hooks.toast(A.name + ' ist da', 'Ihr teilt euch Geldbeutel, Werkzeug und Bänder.'); this.h.changed(); return;
+      const snap = g.snapshot(slot); A = g.addPeer(slot, clean(m[2])); Object.assign(A, { id, nonce: m[3], q: [['snap', snap, this.roster()]], bag: {}, seen: performance.now() }); this.sendRoster(A); hooks.toast(tx('{0} ist da', A.name), tx('Ihr teilt euch Geldbeutel, Werkzeug und Bänder.')); this.h.changed(); return;
     }
     if (!A) return; A.seen = performance.now();
     if (m[0] === 'bye') return this.drop(A);
@@ -105,29 +106,29 @@ export class Net {
     else if (k === 'm') { s.moon = a[0]; a[1].forEach(i => g.addItem(i)); if (g.mode === 'cine') g.level = g.cine.to; g.startCine(); hooks.refresh(); }
     else if (k === 'o') { s.tor = a[0]; s.lager = {}; g.calc(); if (g.mode === 'cine' && !g.cine.tor) { g.level = g.cine.to; g.moonT = g.cine.r; } g.startTor(a[0]); }
     else if (k === 'f') g.addFind(a[0], a[1]); else if (k === 'q') g.questDone(a[0]);
-    else if (k === 'who') this.setRoster(a[0]); else if (k === 'say') { play.no(); hooks.toast(String(a[0]), String(a[1])); }
+    else if (k === 'who') this.setRoster(a[0]); else if (k === 'say') { play.no(); melde(a); }
   }
   hover() { const b = this.g.build; if (b?.b) this.g.buildHover(b.b); }
   setRoster(l) {
-    const g = this.g, now = new Map(l.filter(e => e[0] !== g.slot)); for (const A of [...g.peers.values()]) if (!now.has(A.slot)) { hooks.toast(A.name + ' ist gegangen', ''); g.dropPeer(A.slot); }
-    const first = !this.met; this.met = true; for (const [slot, name] of now) if (!g.peers.has(slot)) { g.addPeer(slot, clean(name)); if (!first) hooks.toast(clean(name) + ' ist da', ''); } this.h.changed();
+    const g = this.g, now = new Map(l.filter(e => e[0] !== g.slot)); for (const A of [...g.peers.values()]) if (!now.has(A.slot)) { hooks.toast(tx('{0} ist gegangen', A.name), ''); g.dropPeer(A.slot); }
+    const first = !this.met; this.met = true; for (const [slot, name] of now) if (!g.peers.has(slot)) { g.addPeer(slot, clean(name)); if (!first) hooks.toast(tx('{0} ist da', clean(name)), ''); } this.h.changed();
   }
 
   // ---- Kommen und Gehen
-  drop(A, why) { const g = this.g; this.sell(A, { ...A.bag }); g.dropPeer(A.slot); this.sendRoster(); hooks.toast(A.name + (why ? ' ' + why : ' ist gegangen'), 'Der Inhalt des Rucksacks ist verkauft.'); this.h.changed(); }
+  drop(A, why) { const g = this.g; this.sell(A, { ...A.bag }); g.dropPeer(A.slot); this.sendRoster(); hooks.toast(tx(why || '{0} ist gegangen', A.name), tx('Der Inhalt des Rucksacks ist verkauft.')); this.h.changed(); }
   left(id) { if (this.over) return; if (!this.host) { if (id === this.tp.hostId) this.end('Der Gastgeber hat das Spiel verlassen.'); return; } const A = this.peerOf(id); if (A) this.drop(A); }
   stop() { // selbst beenden
     if (this.over) return; this.over = true; if (this.host) { for (const A of [...this.g.peers.values()]) { this.post(A.id, ['bye']); this.sell(A, { ...A.bag }); this.g.dropPeer(A.slot); } this.g.net = null; } else this.post(this.tp.hostId, ['bye']); this.tp.leave();
   }
-  end(why) { if (this.over) return; this.over = true; if (this.host) { for (const A of [...this.g.peers.values()]) { this.sell(A, { ...A.bag }); this.g.dropPeer(A.slot); } this.g.net = null; } this.tp.leave(); this.h.ended(why); }
-  goTo(slot) { const g = this.g, A = g.peers.get(slot); if (!A || g.mode !== 'play') return false; if (gesperrt(A.pos.x, A.pos.z, g.s.tor)) return false; if (height(A.pos.x, A.pos.z) < g.level - 0.6) { hooks.toast(A.name + ' schwebt über tiefem Wasser', 'Dort kannst du nicht landen.'); return false; } g.pos.copy(A.pos); g.vel.set(0, 0, 0); g.camSnap = 0.01; g.burst(g.pos, 16, '#ffffff'); return true; }
+  end(why) { if (this.over) return; this.over = true; if (this.host) { for (const A of [...this.g.peers.values()]) { this.sell(A, { ...A.bag }); this.g.dropPeer(A.slot); } this.g.net = null; } this.tp.leave(); this.h.ended(tx(why)); }
+  goTo(slot) { const g = this.g, A = g.peers.get(slot); if (!A || g.mode !== 'play') return false; if (gesperrt(A.pos.x, A.pos.z, g.s.tor)) return false; if (height(A.pos.x, A.pos.z) < g.level - 0.6) { hooks.toast(tx('{0} schwebt über tiefem Wasser', A.name), tx('Dort kannst du nicht landen.')); return false; } g.pos.copy(A.pos); g.vel.set(0, 0, 0); g.camSnap = 0.01; g.burst(g.pos, 16, '#ffffff'); return true; }
 }
 
 // ---- Transport über Steam. window.steam stellt die Desktop-Version bereit (desktop/preload.cjs).
 const S = globalThis.steam, code36 = id => BigInt(id).toString(36).toUpperCase().replace(/(.{4})(?=.)/g, '$1-'), from36 = c => { let n = 0n; for (const ch of c.toLowerCase().replace(/[^0-9a-z]/g, '')) n = n * 36n + BigInt(parseInt(ch, 36)); return n.toString(); };
 async function steamTransport(host, code, lobby) {
-  const i = await S.info(); if (!i.ok) throw new Error('Steam antwortet nicht. Starte den Steam-Client, melde dich an und versuche es noch einmal.');
-  let r; try { r = host ? await S.create(MAX) : await S.join(lobby || from36(code)); } catch { throw new Error(host ? 'Steam konnte keine Lobby anlegen. Prüfe deine Internetverbindung.' : 'Diese Welt ist nicht erreichbar. Vielleicht ist sie schon geschlossen oder voll.'); }
+  const i = await S.info(); if (!i.ok) throw new Error(tx('Steam antwortet nicht. Starte den Steam-Client, melde dich an und versuche es noch einmal.'));
+  let r; try { r = host ? await S.create(MAX) : await S.join(lobby || from36(code)); } catch { throw new Error(tx(host ? 'Steam konnte keine Lobby anlegen. Prüfe deine Internetverbindung.' : 'Diese Welt ist nicht erreichbar. Vielleicht ist sie schon geschlossen oder voll.')); }
   const t = { kind: 'steam', host, me: i.id, name: i.name, hostId: r.host, code: code36(r.lobby), send: (id, s, rel) => S.send(id, s, rel), invite: () => S.invite(), leave() { S.listen(null, null); S.leave(); } };
   S.listen((id, s) => t.onmsg?.(id, s), id => t.onleft?.(id)); return t;
 }
