@@ -46,8 +46,8 @@ export function animOle(A, dt, T, { fill, titel }) {
   const hack = Math.sin(T * 9.5), pose = { buggy: [-0.72, -0.42, 0.1], gleiter: [-0.85, -0.5, 0.16], krabbler: [-0.62, -0.95, 0.12] }[id] || [-0.7, -0.4, 0.1], lenk = clamp(n.turn * 0.09, -0.3, 0.3), zug = id === 'krabbler' ? Math.sin(T * (3 + v * 0.5)) * 0.1 : 0;
   R(o.al).set(lerp(lerp(S * 0.95 * w + 0.06, 0.62 + S * 0.05 * w, wg), pose[0] - lenk + zug, s) - streck * 2.7 - 0.55 * wk * ruh * (A.toolM ? 0.8 : 1 + hack * 0.5), 0, lerp(0.5 - 0.15 * w + atem * 0.02, pose[2], s) + 0.1 * wg + streck * 0.35);
   R(o.el).set(lerp(lerp(-0.28 - 0.85 * w - Math.max(0, -S) * 0.4 * w, -0.05, wg), pose[1], s) * (1 - streck * 0.7) - 0.45 * wk * ruh, 0, lerp(-0.2, -0.2, s));
-  R(o.ar).set(lerp(-S * (A.toolM ? 0.5 : 0.95) * w - (A.toolM ? 0.25 : -0.06), pose[0] + lenk - zug, s) - streck * 2.7 + wk * st * (-0.5 + hack * 0.42), 0, -lerp(0.5 - 0.15 * w + atem * 0.02, pose[2], s) - streck * 0.35 - wink * 1.55);
-  R(o.er).set(lerp(-0.3 - (A.toolM ? 0.35 : 0.85) * w - Math.max(0, S) * 0.3 * w, pose[1], s) * (1 - streck * 0.7) * (1 - wink), 0, lerp(0.2, 0.2, s) - wink * (0.75 + Math.sin(T * 11) * 0.38));
+  R(o.ar).set(lerp(-S * (A.toolM ? 0.5 : 0.95) * w - (A.toolM ? 0.25 : -0.06), pose[0] + lenk - zug, s) - streck * 2.7 + wk * st * (-0.5 + hack * 0.42) + wink * 0.3, wink * 0.35, -lerp(0.5 - 0.15 * w + atem * 0.02, pose[2], s) - streck * 0.35 - wink * 1.0);
+  R(o.er).set(lerp(-0.3 - (A.toolM ? 0.35 : 0.85) * w - Math.max(0, S) * 0.3 * w, pose[1], s) * (1 - streck * 0.7) * (1 - wink), 0, lerp(0.2, 0.2, s) - wink * (1.1 + Math.sin(T * 11) * 0.4));
   if (A.toolM) { A.toolM.visible = !sitzt; const t = -1.0 - 0.3 * w + wk * (0.28 + hack * 0.3); R(A.toolM).set(clamp(t - R(o.ar).x - R(o.er).x - lehn, -2.4, 1.2), 0, 0.28); }
   // Kopf mit Nachlauf
   const hy = zieh(n.kopfY, clamp(ky, -1.15, 1.15), 90, 15, dt), hx = zieh(n.kopfX, kx - lehn * 0.85 + 0.12 * wk * ruh + 0.05 * s - S2 * 0.07 * w, 130, 17, dt), hz = zieh(n.kopfZ, kz, 70, 11, dt);
@@ -57,11 +57,11 @@ export function animOle(A, dt, T, { fill, titel }) {
   R(o.krempe).x = -ruck * 3.2 - w * 0.12 + Math.sin(T * 13) * 0.03 * w;
   R(o.earL).set(0, -w * 0.35, ruck * 5 + ohr * 0.7 - w * 0.25); R(o.earR).set(0, w * 0.35, -ruck * 5 - ohr * 0.7 + w * 0.25);
   // Gesicht
-  n.blinzel += dt; if (n.blinzel > n.pause) { n.blinzel = 0; n.pause = 1.6 + Math.random() * 3.6; } n.pause ??= 2; const bl = Math.max(zu, n.blinzel < 0.17 ? Math.sin(n.blinzel / 0.17 * Math.PI) ** 0.6 : 0), auf = -0.92 - braue * 0.1 - w * 0.05 + n.gy * 0.35;
+  n.blinzel += dt; if (n.blinzel > n.pause) { n.blinzel = 0; n.pause = 1.6 + Math.random() * 3.6; } n.pause ??= 2; const bl = Math.max(zu, n.blinzel < 0.17 ? Math.sin(n.blinzel / 0.17 * Math.PI) ** 0.6 : 0), auf = -1.0 - braue * 0.1 - w * 0.05 + n.gy * 0.35;
   R(o.liL).x = R(o.liR).x = lerp(auf, 0.42, bl); R(o.luL).x = R(o.luR).x = lerp(0.86 - n.froh * 0.26, 0.4, bl);
   R(o.irL).set(n.gy, n.gx, 0); R(o.irR).set(n.gy, n.gx, 0);
   for (const [b, sd] of [[o.brL, 1], [o.brR, -1]]) { b.position.y = b.userData.p.y + 0.008 + braue * 0.035 * (ev === 'kippen' && sd === es ? 1.5 : 1) + n.froh * 0.012 - bl * 0.012 - ruck * 0.1; R(b).z = sd * (0.02 + braue * 0.1 + w * 0.06); }
-  o.mund.scale.set(1.04 + n.froh * 0.1, 0.62 + n.froh * 0.6 + (ev === 'strecken' ? E * 0.9 : 0), 1);
+  o.mund.scale.set(1.04 + n.froh * 0.1, 0.95 + n.froh * 0.3 + (ev === 'strecken' ? E * 0.9 : 0), 1);
   // Schwanz: Welle läuft nach hinten, Kurven ziehen nach
   const wedel = 0.16 + n.froh * 0.2 + w * 0.12, tp = T * (2.2 + n.froh * 4) + p * 0.35 * w, ht = [-0.42, -0.02, 0.2, 0.32, 0.36], hr = [0.12, 0.06, 0.08, 0.12, 0.15], hs = [0.95, 0.25, 0.1, -0.35, -0.5];
   for (let i = 0; i < 5; i++) { const b = o['t' + i], q = zieh(n.dreh[i], clamp(-n.turn * 0.06, -0.35, 0.35), 90 - i * 14, 9 - i, dt); R(b).set(lerp(lerp(ht[i], hr[i], Math.min(1, w)), hs[i], s) - ruck * (1 + i * 0.8) + Math.sin(T * 1.4 - i * 0.6) * 0.03, q + Math.sin(tp - i * 0.75) * wedel * (0.5 + i * 0.18) + (i ? 0 : s * 0.5), 0); }
@@ -85,7 +85,7 @@ export function tiere() {
   const suche = (G, r0, r1, ok, n = 6) => { for (let i = 0; i < n; i++) { const a = Z() * TAU, r = r0 + Z() * (r1 - r0), x = G.pos.x + Math.cos(a) * r, z = G.pos.z + Math.sin(a) * r; if (ok(x, z)) return [x, z]; } return null; };
   const weit = (G, o, d) => (o.x - G.pos.x) ** 2 + (o.z - G.pos.z) ** 2 > d * d, NULL = new THREE.Matrix4().makeScale(0, 0, 0);
   return (G, dt) => {
-    if (stufe !== quality.level) { stufe = quality.level; for (const m of alle) m.geometry = m.userData.f(); }
+    if (stufe !== quality.level) { stufe = quality.level; for (const m of alle) m.geometry = m.userData.f(); const wenig = !stufe; km.count = wenig ? 12 : NK; for (const m of fm) m.visible = !wenig; }
     const T = G.time, nacht = U.night.value, P = G.pos, flut = G.level;
     moewen.forEach((g, i) => { // kreisen, gleiten, ab und zu ein paar kräftige Schläge
       const a = g.a + T * g.s, x = P.x * 0.85 + Math.cos(a) * g.r + 6, z = P.z * 0.85 + Math.sin(a) * g.r - 8, kr = smooth(-0.2, 0.5, Math.sin(T * 0.5 + g.ph)), sl = Math.sin(T * 6.5 + g.ph), y = Math.max(height(x, z), flut) + g.h + Math.sin(T * 0.6 + g.ph) * 1.2 - sl * 0.1 * kr;
@@ -98,7 +98,7 @@ export function tiere() {
       c.l = damp(c.l, Math.min(1, Math.abs(c.v)), 10, dt); const st = 1 + Math.sin(T * 26 + i) * 0.09 * c.l + Math.sin(T * 2.4 + i) * 0.03, wink = (1 - c.l) * Math.max(0, Math.sin(T * 0.9 + i * 2.3) - 0.7);
       km.setMatrixAt(i, _m.compose(_p.set(c.x, height(c.x, c.z) + Math.abs(Math.sin(T * 13 + i)) * 0.05 * c.l, c.z), _q.setFromEuler(_e.set(-wink * 0.5, -c.a, Math.sin(T * 26 + i) * 0.08 * c.l + Math.sin(T * 14) * wink * 0.4)), _s.set(0.92 / Math.sqrt(st), 0.92 * st, 0.92 / Math.sqrt(st)))); });
     const wiese = (x, z) => { const r = regionAt(x, z); return (r === 0 || r === 3) && height(x, z) > flut + 0.9; };
-    falter.forEach((f, i) => {
+    if (fm[0].visible) falter.forEach((f, i) => {
       if (weit(G, f, 48)) { f.g = 0; const o = nacht < 0.5 && suche(G, 8, 44, wiese, 1); if (o) [f.x, f.z] = o; }
       f.g = damp(f.g, weit(G, f, 48) || nacht > 0.6 ? 0 : 1, 1.5, dt); if (f.g < 0.02) { for (const m of fm) m.setMatrixAt(i, NULL); return; }
       const t = T * 0.55 + f.ph, x = f.x + Math.sin(t) * 2.6 + Math.sin(t * 2.3) * 0.8, z = f.z + Math.cos(t * 0.8) * 2.6 + Math.cos(t * 2.9) * 0.6, y = height(x, z) + 1.3 + Math.sin(t * 1.7) * 0.6 + Math.sin(T * 9 + f.ph) * 0.08, yaw = Math.atan2(Math.cos(t) * 2.6 + Math.cos(t * 2.3) * 1.84, -Math.sin(t * 0.8) * 2.08 - Math.sin(t * 2.9) * 1.74), fl = 0.35 + Math.sin(T * 15 + f.ph) * 0.95;

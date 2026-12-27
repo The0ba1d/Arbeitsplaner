@@ -5,7 +5,7 @@ import { quality } from './gfx.js';
 import { clamp, lerp, noise, TAU } from './util.js';
 
 // Feinheit aller Rundungen je Qualitätsstufe
-export const fein = { get q() { return [0.34, 0.6, 0.74, 1][quality.level] ?? 1; } };
+export const fein = { get q() { return [0.28, 0.58, 0.74, 1][quality.level] ?? 1; } };
 const seg = (n, min) => Math.max(min, Math.round(n * fein.q));
 const cache = new Map();
 export const merk = (key, f) => { key += fein.q; if (!cache.has(key)) cache.set(key, f()); return cache.get(key); };
@@ -28,7 +28,8 @@ export function surf(nu, nv, fn, { offen = false, norm = null, flip = false } = 
         const a = (jj * W + i0) * 3, b = (jj * W + i1) * 3, c = (Math.max(0, jj - 1) * W + i) * 3, d = (Math.min(nv, jj + 1) * W + i) * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[c], vy = P[d + 1] - P[c + 1], vz = P[d + 2] - P[c + 2];
         return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; };
       [x, y, z] = nr(j); if (x * x + y * y + z * z < 1e-14) { // Pol: Mittel der Nachbarreihe
-        x = y = z = 0; const jj = j ? j - 1 : 1; for (let q = 0; q < nu; q++) { const a = (jj * W + (q ? q - 1 : nu - 1)) * 3, b = (jj * W + q + 1) * 3, c = (Math.max(0, jj - 1) * W + q) * 3, d = (Math.min(nv, jj + 1) * W + q) * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[c], vy = P[d + 1] - P[c + 1], vz = P[d + 2] - P[c + 2]; x += uy * vz - uz * vy; y += uz * vx - ux * vz; z += ux * vy - uy * vx; }
+        x = y = z = 0; const jj = j ? j - 1 : 1; let A = 0, mx = 0, my = 0, mz = 0; for (let q = 0; q < nu; q++) { const a = (jj * W + (q ? q - 1 : nu - 1)) * 3, b = (jj * W + q + 1) * 3, c = (Math.max(0, jj - 1) * W + q) * 3, d = (Math.min(nv, jj + 1) * W + q) * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[c], vy = P[d + 1] - P[c + 1], vz = P[d + 2] - P[c + 2]; const X = uy * vz - uz * vy, Y = uz * vx - ux * vz, Z = ux * vy - uy * vx, e = (jj * W + q) * 3; x += X; y += Y; z += Z; A += Math.hypot(X, Y, Z); mx += P[e] / nu; my += P[e + 1] / nu; mz += P[e + 2] / nu; }
+        if (Math.hypot(x, y, z) < A * 0.3) { x = (P[k * 3] - mx) * s; y = (P[k * 3 + 1] - my) * s; z = (P[k * 3 + 2] - mz) * s; if (!(x || y || z)) y = 1; } // stumpfes Ende: weg vom Nachbarring
       } x *= s; y *= s; z *= s; }
     const l = Math.hypot(x, y, z) || 1; N[k * 3] = x / l; N[k * 3 + 1] = y / l; N[k * 3 + 2] = z / l;
   }
@@ -57,7 +58,7 @@ export function form(g, m) {
   return g;
 }
 // Kissen: Quader mit runden Kanten und gewölbten Flächen (b = Wölbung, n = Teilung je Fläche)
-export function kis(w, h, d, r = 0.1, b = 0.08, n = 9) {
+export function kis(w, h, d, r = 0.1, b = 0.08, n = clamp(Math.round(4 + Math.max(w, h, d) * 7), 4, 10)) {
   n = seg(n, 3); const H = [w / 2, h / 2, d / 2]; r = Math.min(r, H[0] * 0.98, H[1] * 0.98, H[2] * 0.98);
   const g = new THREE.BoxGeometry(2, 2, 2, n, n, n), p = g.attributes.position, q = g.attributes.normal, t = v => v * lerp(1, 1.5 - 0.5 * v * v, 0.55), a = [0, 0, 0], m = [0, 0, 0];
   for (let i = 0; i < p.count; i++) { a[0] = t(p.getX(i)) * H[0]; a[1] = t(p.getY(i)) * H[1]; a[2] = t(p.getZ(i)) * H[2]; let l = 0; for (let k = 0; k < 3; k++) { m[k] = clamp(a[k], r - H[k], H[k] - r); a[k] -= m[k]; l += a[k] * a[k]; } l = Math.sqrt(l) || 1; p.setXYZ(i, m[0] + a[0] / l * r, m[1] + a[1] / l * r, m[2] + a[2] / l * r); q.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); }
@@ -67,8 +68,9 @@ export function kis(w, h, d, r = 0.1, b = 0.08, n = 9) {
 // Seil, Locke, Schwanz: Schlauch entlang pts, Radius rf(t), Querschnitt sx × sy, Enden geschlossen
 export function seil(pts, rf, nu = 14, nv = 28, { sx = 1, sy = 1, zu = false, up = [0, 1, 0] } = {}) {
   const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), zu, 'centripetal'), R = typeof rf === 'function' ? rf : () => rf, m = seg(nv, 3), S = [], U = new THREE.Vector3(...up);
-  for (let j = 0; j <= m; j++) { const t = j / m, p = c.getPointAt(t), d = c.getTangentAt(t), a = new THREE.Vector3(); if (j && !zu) a.copy(S[j - 1][1]).addScaledVector(d, -S[j - 1][1].dot(d)); else if (a.crossVectors(U, d).lengthSq() < 0.05) a.set(1, 0, 0).addScaledVector(d, -d.x); a.normalize(); S.push([p, a, new THREE.Vector3().crossVectors(d, a), d]); }
-  return surf(nu, nv, (u, v) => { const j = Math.round(v * m), [p, a, b] = S[j], w = u * TAU, r = !zu && (j === 0 || j === m) ? 0 : R(v, u), x = Math.sin(w) * r * sx, y = -Math.cos(w) * r * sy; return [p.x + a.x * x + b.x * y, p.y + a.y * x + b.y * y, p.z + a.z * x + b.z * y]; });
+  const da = !zu && m > 2 && R(0, 0) > 1e-3 ? 1 : 0, db = !zu && m > 2 && R(1, 0) > 1e-3 ? 1 : 0, T = j => clamp((j - da) / (m - da - db), 0, 1); // stumpfe Enden: erst der Deckel, dann der Schlauch
+  for (let j = 0; j <= m; j++) { const t = T(j), p = c.getPointAt(t), d = c.getTangentAt(t), a = new THREE.Vector3(); if (j && !zu) a.copy(S[j - 1][1]).addScaledVector(d, -S[j - 1][1].dot(d)); else if (a.crossVectors(U, d).lengthSq() < 0.05) a.set(1, 0, 0).addScaledVector(d, -d.x); a.normalize(); S.push([p, a, new THREE.Vector3().crossVectors(d, a), d]); }
+  return surf(nu, nv, (u, v) => { const j = Math.round(v * m), [p, a, b] = S[j], w = u * TAU, r = !zu && (j === 0 || j === m) ? 0 : R(T(j), u), x = Math.sin(w) * r * sx, y = -Math.cos(w) * r * sy; return [p.x + a.x * x + b.x * y, p.y + a.y * x + b.y * y, p.z + a.z * x + b.z * y]; });
 }
 // Drehkörper aus weicher Kontur [[r, y], …] von unten nach oben
 export function dreh(pts, nu = 40, nv = 24, k = null) {

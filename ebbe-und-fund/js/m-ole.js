@@ -45,7 +45,7 @@ const headC = (x, y, z) => {
 // ---- Mantel
 const PROF = [[0.45, 0.61], [0.56, 0.57], [0.72, 0.5], [0.9, 0.435], [1.08, 0.385], [1.19, 0.32], [1.27, 0.235], [1.34, 0.2]];
 const rad = y => { let i = 0; while (i < PROF.length - 2 && y > PROF[i + 1][0]) i++; const [a, b] = [PROF[i], PROF[i + 1]], p = PROF[i - 1] || a, q = PROF[i + 2] || b, h = b[0] - a[0], t = (y - a[0]) / h, m0 = (b[1] - p[1]) / (b[0] - p[0]) * h, m1 = (q[1] - a[1]) / (q[0] - a[0]) * h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * a[1] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * b[1] + (t3 - t2) * m1; };
-const falte = (a, y) => { const k = st(1.0, 0.45, y) * (1 - 0.75 * st(0.75, 0.2, Math.abs(a))), s = Math.sin(a * 6 + 0.7 + Math.sin(a * 2) * 0.8), t = Math.sin(a * 11 + 2.3); return k * (0.038 * s + 0.014 * t); };
+const falte = (a, y) => { a -= Math.round(a / TAU) * TAU; const k = st(1.0, 0.45, y) * (1 - 0.75 * st(0.75, 0.2, Math.abs(a))), s = Math.sin(a * 6 + 0.7 + Math.sin(a * 2) * 0.8), t = Math.sin(a * 11 + 2.3); return k * (0.038 * s + 0.014 * t); };
 const mantel = (a, y, off = 0) => { const r = rad(y) + falte(a, y) + off; return [Math.sin(a) * r, y + (1 - st(0.45, 0.68, y)) * 0.018 * Math.sin(a * 6 + 0.7), Math.cos(a) * r * 0.9]; };
 const beinW = (x, y) => { const k = st(0.72, 0.45, y) * 0.8, l = st(-0.22, 0.22, x); return ['hip', 1 - k, 'sl', k * l, 'sr', k * (1 - l)]; };
 const rumpf = (x, y) => { const t = st(0.72, 1.08, y); return t > 0 ? ['brust', t, 'hip', 1 - t] : beinW(x, y); };
@@ -84,10 +84,10 @@ function bau([coat, coatD, coatL], mit) { // mit: 'alles' | 'kopf'
     g.add(kap(0, P0, R + 0.0015), '#101321', { ...blick, k: K.lack });
     const glanz = (x, y, w) => g.add(kap(0, w, R + 0.005, 24, 4), '#ffffff', { ...M, r: [-y, x, 0], glow: 1.2, k: K.lack, b: 'head' }); glanz(0.2, 0.3, 0.19); glanz(-0.26, -0.28, 0.1);
     // Lider mit dunkler Wimpernkante
-    const lid = (o, bone, col) => { const r = AR + 0.012; g.add(surf(40, 14, (u, v) => { const e = v * Math.PI / 2, a = u * TAU, q = Math.cos(e) * r; return [Math.sin(a) * q, Math.sin(e) * r, Math.cos(a) * q]; }), col, { ...M, r: [o, 0, s * 0.07], k: K.fell, b: bone }); };
-    lid(0, side('li', s), (x, y) => mix(F('#6a3e29'), FURL, st(0, 0.12, y)));
-    lid(Math.PI, side('lu', s), (x, y) => mix(F('#7c4a31'), MASKD, st(0.0, 0.1, y)));
-    g.add(surf(26, 8, (u, v) => { const a = (u - 0.5) * 2.7, w = v * TAU, d = 0.35 + 0.65 * Math.cos(a), r = AR + 0.012 + Math.cos(w) * 0.008 * d; return [Math.sin(a) * r, Math.sin(w) * 0.011 * d, Math.cos(a) * r]; }, { offen: true }), '#3b2018', { ...M, r: [0, 0, s * 0.07], k: K.matt, b: side('li', s) });
+    const lid = (o, bone, col) => { const r = AR + 0.012; g.add(surf(40, 14, (u, v) => { const e = v * Math.PI / 2, a = u * TAU, q = Math.cos(e) * r; return [Math.sin(a) * q, Math.sin(e) * r, Math.cos(a) * q]; }), col, { ...M, r: [o, 0, s * 0.16], k: K.fell, b: bone }); }, zu = mit === 'kopf' ? [-0.95, 0.75] : [0, 0]; // im Vorschaubild sind die Augen offen, sonst öffnen die Knochen
+    lid(zu[0], side('li', s), (x, y) => mix(F('#6a3e29'), FURL, st(0, 0.12, y)));
+    lid(Math.PI + zu[1], side('lu', s), (x, y) => mix(F('#7c4a31'), MASKD, st(0.0, 0.1, y)));
+    g.add(surf(26, 8, (u, v) => { const a = (u - 0.5) * 2.7, w = v * TAU, d = 0.35 + 0.65 * Math.cos(a), r = AR + 0.012 + Math.cos(w) * 0.008 * d; return [Math.sin(a) * r, Math.sin(w) * 0.011 * d, Math.cos(a) * r]; }, { offen: true }), '#3b2018', { ...M, r: [zu[0], 0, s * 0.16], k: K.matt, b: side('li', s) });
     // Brauen, Ohren, Fellbüschel
     g.add(seil([[0.075, 1.985, 0], [0.16, 2.035, 0], [0.26, 2.025, 0], [0.34, 1.965, 0]].map(([x, y]) => { const p = aufKopf(s * x, y, 0.02); return p; }), t => 0.036 * Math.pow(Math.sin(Math.PI * clamp(0.12 + t * 0.86, 0, 1)), 0.7), 12, 18, { sy: 0.75 }), '#5a321f', { k: K.fell, b: side('br', s) });
     const ohr = (x, y, z) => smax(ell(x, y, z, 0, 0, 0, 0.145, 0.15, 0.09), -ell(x, y, z, 0.01, 0.0, 0.09, 0.092, 0.097, 0.075), 0.025);
@@ -105,7 +105,7 @@ function bau([coat, coatD, coatL], mit) { // mit: 'alles' | 'kopf'
   }
   // Hut und Stirnlocken
   [[-0.06, 2.12, 0.36, 0.06, 2.04, 0.5, 0.2, 2.075, 0.52, 0.085], [-0.1, 2.12, 0.36, -0.03, 2.0, 0.51, 0.085, 1.955, 0.545, 0.08], [-0.13, 2.1, 0.36, -0.14, 2.02, 0.47, -0.09, 1.965, 0.535, 0.065]].forEach(([a, b, d, e, f, h, i, j, k, r]) => g.add(lock([[a, b, d], [e, f, h], [i, j, k]], r, { sy: 0.75 }), (x, y, z, u, v) => mix(FURD, FURL, v), { k: K.fell, b: 'head' }));
-  const hut = merk('hut', () => surf(110, 62, (u, v) => hutP(hutAt(u * TAU, v))));
+  const hut = merk('hut', () => surf(100, 50, (u, v) => hutP(hutAt(u * TAU, v))));
   g.add(hut, (x, y, z, u, v) => { if (v < 0.24) return mix(mix(cl, cream, 0.55), cd, st(0.13, 0.06, v) * 0.7); if (v < 0.345) return cd; const a = u * TAU, naht = Math.abs(Math.cos(a * 3)) ** 40; let q = v < 0.52 ? mix(c, cl, st(0.5, 0.36, v)) : mix(c, cl, st(0.6, 0.95, v)); if (v > 0.52) q = mix(q, cd, naht * 0.5 * st(1, 0.9, v)); return mix(q, tief, st(0.035, 0, Math.abs(v - 0.52)) * 0.45); }, { k: K.lack, b: hutB });
   if (mit === 'kopf') return g.build();
   g.add(merk('hutband', () => surf(96, 12, (u, v) => { const a = u * TAU, w = v * TAU, r = 0.527 + Math.cos(w) * 0.018; return hutP([Math.sin(a) * r * 1.05, 0.075 + Math.sin(w) * 0.045, Math.cos(a) * r]); })), (x, y, z, u, v) => mix(cd, tief, 0.25 + 0.2 * Math.sin(v * TAU)), { k: K.stoff, b: 'hat' });
@@ -113,8 +113,8 @@ function bau([coat, coatD, coatL], mit) { // mit: 'alles' | 'kopf'
   { const p = hutP([0.36, 0.1, 0.43]); for (let i = 0; i < 5; i++) g.add(kugel(0.03, 12, 8), i % 2 ? '#ffffff' : '#ffe1d0', { p: [p[0] + Math.sin((i - 2) * 0.42) * 0.045, p[1] + Math.cos((i - 2) * 0.42) * 0.045, p[2] + 0.01], r: [0, 0.65, -(i - 2) * 0.42], s: [0.55, 1.35, 0.6], k: K.stein, b: 'hat' }); } // Muschelanstecker
 
   // Mantel: innen hoch, Saum, außen
-  g.add(merk('mantel', () => surf(150, 48, (u, v) => { const a = u * TAU; if (v < 0.1) { const y = lerp(0.66, 0.455, v / 0.1), p = mantel(a, y, -0.035); if (v < 0.005) p[0] = p[2] = 0; return p; } if (v < 0.16) { const w = (v - 0.1) / 0.06 * Math.PI, p = mantel(a, 0.45, -0.0175 - Math.cos(w) * 0.0175); p[1] -= Math.sin(w) * 0.016; return p; } return mantel(a, lerp(0.45, 1.34, (v - 0.16) / 0.84)); })), (x, y, z, u, v) => { if (v < 0.1) return mix(tief, F('#5a3f55'), 0.4); const a = (u > 0.5 ? u - 1 : u) * TAU, f = falte(a, y) / 0.05; let q = mix(mix(c, tief, 0.3), c, st(0.43, 0.7, y)); q = mix(q, cl, st(0.75, 1.15, y) * 0.8); q = mix(q, f < 0 ? tief : cl, Math.abs(f) * (f < 0 ? 0.34 : 0.3)); return mix(q, cd, st(0.012, 0.002, Math.abs(y - 0.53)) * 0.8); }, { k: K.lack, b: rumpf });
-  g.add(merk('saum', () => surf(150, 8, (u, v) => { const w = v * TAU, p = mantel(u * TAU, 0.468 - Math.sin(w) * -0.028, 0.004 + Math.cos(w) * 0.012); return p; })), coatD, { k: K.lack, b: rumpf });
+  g.add(merk('mantel', () => surf(120, 42, (u, v) => { const a = u * TAU; if (v < 0.1) { const y = lerp(0.66, 0.455, v / 0.1), p = mantel(a, y, -0.035); if (v < 0.005) p[0] = p[2] = 0; return p; } if (v < 0.16) { const w = (v - 0.1) / 0.06 * Math.PI, p = mantel(a, 0.45, -0.0175 - Math.cos(w) * 0.0175); p[1] -= Math.sin(w) * 0.016; return p; } return mantel(a, lerp(0.45, 1.34, (v - 0.16) / 0.84)); })), (x, y, z, u, v) => { if (v < 0.1) return mix(tief, F('#5a3f55'), 0.4); const a = (u > 0.5 ? u - 1 : u) * TAU, f = falte(a, y) / 0.05; let q = mix(mix(c, tief, 0.3), c, st(0.43, 0.7, y)); q = mix(q, cl, st(0.75, 1.15, y) * 0.8); q = mix(q, f < 0 ? tief : cl, Math.abs(f) * (f < 0 ? 0.34 : 0.3)); return mix(q, cd, st(0.012, 0.002, Math.abs(y - 0.53)) * 0.8); }, { k: K.lack, b: rumpf });
+  g.add(merk('saum', () => surf(120, 8, (u, v) => { const w = v * TAU, p = mantel(u * TAU, 0.468 - Math.sin(w) * -0.028, 0.004 + Math.cos(w) * 0.012); return p; })), coatD, { k: K.lack, b: rumpf });
   const auf = (a0, a1, y0, y1, h, e, nu, nv) => flick((s, t, off) => mantel(lerp(a0, a1, (s + 1) / 2), lerp(y0, y1, (t + 1) / 2), off), h, e, nu, nv);
   g.add(merk('leiste', () => auf(-0.06, 0.17, 0.49, 1.24, 0.02, 9, 90, 6)), (x, y) => mix(mix(c, cd, 0.35), cl, st(0.4, 1.2, y) * 0.8), { k: K.lack, b: rumpf });
   for (const y of [0.63, 0.83, 1.03]) { const p = mantel(0.055, y, 0.026); g.add(rolle(0.052, 0.028, 0.012, 0.046, 28), cream2, { p, r: [Math.PI / 2 - 0.22, 0, 0], k: K.lack, b: rumpf }); spiegeln(s => g.add(kugel(0.009, 8, 6), '#b98a5a', { p: [p[0] + s * 0.014, p[1] + 0.003, p[2] + 0.012], b: rumpf })); }
@@ -167,12 +167,12 @@ const form2 = g => { g.rotateZ(Math.PI / 2); return g; };
 function fellGeo() {
   const g = new Rig(BONES), len = [], uvs = [];
   const add = (geo, col, b, f) => { g.add(geo, col, { k: K.fell, b }); const h = geo.toNonIndexed(), p = h.attributes.position, t = h.attributes.uv; for (let i = 0; i < p.count; i++) { const [l, U, V] = f(p.getX(i), p.getY(i), p.getZ(i), t.getX(i), t.getY(i)); len.push(l); uvs.push(U, V); } };
-  add(merk('kopf', () => sculpt(headF, 88, 72, [0, 1.7, 0.05], 1.2)), headC, 'head', (x, y, z, u, v) => {
+  add(sculpt(headF, 64, 50, [0, 1.7, 0.05], 1.2), headC, 'head', (x, y, z, u, v) => {
     const ax = Math.abs(x), auge = st(0.19, 0.29, Math.hypot(ax - AX, y - AY)) + st(0.36, 0.2, z), nase = st(0.09, 0.2, Math.hypot(x, y - 1.67)) + st(0.55, 0.45, z), mund = st(0.05, 0.12, Math.hypot(Math.max(0, ax - 0.11), y - 1.5)) + st(0.42, 0.3, z);
     const l = (0.02 + 0.04 * st(0.25, 0.5, ax) * st(1.95, 1.6, y) + 0.018 * st(0.2, -0.3, z)) * Math.min(1, auge) * Math.min(1, nase) * Math.min(1, mund) * st(2.16, 2.02, y - Math.min(0, z) * 0.55); return [l, (u > 0.5 ? u - 1 : u) * TAU * Math.sin(v * Math.PI) * 0.56, v * Math.PI * 0.52];
   });
-  add(merk('schwanz', () => seil(schwanzP, schwanzR, 28, 44)), (x, y, z) => mix(mix(FURD, FUR, st(0.35, 0.62, y)), mix(MASKD, FUR, 0.25), st(0.5, 0.36, y) * 0.55), schwanzB, (x, y, z, u, v) => [0.06 * st(0, 0.15, v), (u > 0.5 ? u - 1 : u) * TAU * 0.19, v * 1.12]);
-  spiegeln(s => add(merk('pfote' + s, () => sculpt(pfote(s), 40, 32, [s * 0.335, 0.6, 0.03], 0.35)), (x, y) => mix(FURD, FUR, st(0.5, 0.68, y)), s > 0 ? 'el' : 'er', (x, y, z, u, v) => [0.014 * st(0.5, 0.56, y), (u > 0.5 ? u - 1 : u) * TAU * 0.1 * Math.sin(v * Math.PI), v * 0.36]));
+  add(seil(schwanzP, schwanzR, 20, 30), (x, y, z) => mix(mix(FURD, FUR, st(0.35, 0.62, y)), mix(MASKD, FUR, 0.25), st(0.5, 0.36, y) * 0.55), schwanzB, (x, y, z, u, v) => [0.06 * st(0, 0.15, v), (u > 0.5 ? u - 1 : u) * TAU * 0.19, v * 1.12]);
+  spiegeln(s => add(sculpt(pfote(s), 26, 20, [s * 0.335, 0.6, 0.03], 0.35), (x, y) => mix(FURD, FUR, st(0.5, 0.68, y)), s > 0 ? 'el' : 'er', (x, y, z, u, v) => [0.014 * st(0.5, 0.56, y), (u > 0.5 ? u - 1 : u) * TAU * 0.1 * Math.sin(v * Math.PI), v * 0.36]));
   const o = g.build(); o.setAttribute('fell', new THREE.Float32BufferAttribute(len, 1)); o.setAttribute('fellUv', new THREE.Float32BufferAttribute(uvs, 2)); return o;
 }
 const oleFell = () => merk('fell', fellGeo);
