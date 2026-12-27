@@ -22,8 +22,13 @@ function sammle() {
   fest = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) { const s = n.data.trim(); if (EN[s] !== undefined) fest.push([n, 'data', s]); }
   for (const e of document.querySelectorAll('[aria-label]')) { const s = e.getAttribute('aria-label'); if (EN[s] !== undefined) fest.push([e, 'aria', s]); }
 }
+// Der Name des Spiels, je Sprache ein eigener Schriftzug
+const NAME = { de: ['Ebbe & Fund', 'Ebbe', '&', 'Fund'], en: ['Reel in the Moon', 'Reel', 'in the', 'Moon'] };
+function schriftzug() {
+  const [ganz, ...w] = NAME[lang], h = document.querySelector('.logo h1'); document.title = ganz; if (!h) return; h.setAttribute('aria-label', ganz); h.className = lang; [...h.children].forEach((e, i) => { e.textContent = e.dataset.t = w[i]; });
+}
 export function setLang(l) {
-  lang = l === 'en' ? 'en' : 'de'; if (!globalThis.document) return; if (!fest) sammle(); document.documentElement.lang = lang;
+  lang = l === 'en' ? 'en' : 'de'; if (!globalThis.document) return; if (!fest) sammle(); document.documentElement.lang = lang; schriftzug();
   for (const [n, a, s] of fest) if (a === 'data') n.data = tx(s); else n.setAttribute('aria-label', tx(s));
 }
 // Ohne eigene Wahl entscheidet Steam, sonst der Browser

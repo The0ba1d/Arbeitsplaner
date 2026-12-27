@@ -1,5 +1,7 @@
 # Ebbe & Fund
 
+Englischer Name: Reel in the Moon. Beide Schriftzüge stehen in `NAME` in `js/sprache.js`.
+
 Gemütliches 3D-Incremental im Browser. Otter Ole zieht den Mond am Seil näher, das Meer weicht zurück und gibt Gebiet um Gebiet frei. Dort sammelt man Fundstücke, kauft Werkzeuge und Fahrzeuge und baut Förderbänder bis zum Markt.
 
 ## Starten

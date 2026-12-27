@@ -2,6 +2,10 @@
 
 Was auf der Steamworks-Seite eingetragen werden muss, sobald das Spiel eine eigene App-ID hat. Die Nummer selbst kommt in `package.json` unter `steamAppId`.
 
+## Name
+
+Deutsch: Ebbe & Fund. Englisch und alle anderen Sprachen: Reel in the Moon.
+
 ## Steam Cloud
 
 Das Spiel schreibt selbst über die Cloud-Schnittstelle, Auto-Cloud wird nicht gebraucht. Einzutragen sind nur die Grenzen: 10 MB je Nutzer und 5 Dateien. Benutzt wird eine Datei, `spielstand.json`.

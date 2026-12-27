@@ -92,3 +92,4 @@ input[type=range]{height:30px;padding:0;border:0;border-radius:12px;background:n
 .bact{position:relative}.bact button{position:relative}.bact kbd{position:absolute;top:5px;right:6px;font:500 12px Fredoka,sans-serif;background:rgba(74,47,0,.12);border-radius:6px;padding:0 5px}
 body.pad{cursor:none}body.pad button:focus,body.pad input:focus,body.pad textarea:focus{outline:4px solid var(--sun);outline-offset:3px;box-shadow:0 0 0 3px var(--ink)}body.pad .buy:focus,body.pad .big:focus{outline-color:var(--coral)}
 @media(max-width:760px){#lang{top:calc(12px + var(--st));right:14px;padding:6px 13px;font-size:14px}#title{padding-top:calc(60px + var(--st))}}
+.logo .en i{font-size:.56em;transform:rotate(-5deg) translateY(-.28em);margin:0 .06em}

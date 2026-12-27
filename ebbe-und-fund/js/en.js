@@ -1,7 +1,7 @@
 // Englische Texte. Links steht der deutsche Satz genau so, wie er im Spiel vorkommt.
 export const EN = {
   // Titel und feste Knöpfe
-  'Zieh den Mond heran. Schau, was das Meer verliert.': 'Reel in the moon. See what the sea leaves behind.', 'Das Meer läuft ein …': 'The tide is coming in …', 'Zusammen spielen': 'Play together', 'Spielen': 'Play', 'Weiterspielen': 'Continue', 'English': 'Deutsch',
+  'Zieh den Mond heran. Schau, was das Meer verliert.': 'A cosy tide, an otter, and all the sea leaves behind.', 'Das Meer läuft ein …': 'The tide is coming in …', 'Zusammen spielen': 'Play together', 'Spielen': 'Play', 'Weiterspielen': 'Continue', 'English': 'Deutsch',
   'Spielwelt': 'Game world', 'Karte öffnen': 'Open map', 'Werkstatt': 'Workshop', 'Mond': 'Moon', 'Fundbuch': 'Treasure log', 'Koop': 'Co-op', 'Einstellungen': 'Settings', 'Werkzeuge': 'Tools', 'Rucksack': 'Backpack', 'Fahrzeug': 'Vehicle', 'Bauen': 'Build', 'Drehen': 'Rotate', 'Abreißen': 'Remove', 'Fertig': 'Done', 'Bauen beenden': 'Stop building', 'Menü': 'Menu', 'Schließen': 'Close', 'Dieses Spiel braucht JavaScript und WebGL.': 'This game needs JavaScript and WebGL.', 'Dieses Gerät unterstützt kein WebGL 2': 'This device does not support WebGL 2',
   'Links wischen zum Laufen, rechts zum Umsehen.': 'Swipe left side to walk, right side to look around.', 'Laufen': 'Walk', 'Umsehen': 'Look around', 'Maus ziehen': 'Drag mouse',
 
