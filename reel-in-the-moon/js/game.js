@@ -33,7 +33,7 @@ export const hooks = { toast() {}, float() {}, region() {}, note() {}, quest() {
 // Hinweis aus einem Bauauftrag: deutscher Text und Zahl, übersetzt wird erst beim Empfänger
 export const melde = ([a, b, n]) => hooks.toast(tx(String(a)), tx(String(b), typeof n === 'number' ? fmt(n) : ''));
 
-const SITZ = { buggy: [0, 0.68, -0.02], gleiter: [0, 0.78, 0.12], krabbler: [0, 2.72, 0.05], schnecke: [0, 2.72, 0.05], luftwal: [0, 0.78, 0.12] }, AUGE = { buggy: 2, gleiter: 2, krabbler: 2, schnecke: 2, luftwal: 2 }, _eb = new THREE.Euler(0, 0, 0, 'YXZ');
+const SITZ = { buggy: [0, 0.68, -0.02], gleiter: [0, 0.78, 0.12], krabbler: [0, 2.72, 0.05], schnecke: [0, 1.07, 0.68], luftwal: [0, 1.94, 0.18] }, AUGE = { buggy: 2, gleiter: 2, krabbler: 2, schnecke: 2, luftwal: 2 }, _eb = new THREE.Euler(0, 0, 0, 'YXZ');
 export class Game {
   // snap: Weltstand vom Gastgeber. Dann ist dieses Spiel Gast und bittet den Gastgeber um jede Änderung.
   constructor(s, snap = null) {

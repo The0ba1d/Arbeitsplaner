@@ -192,3 +192,4 @@ export const machineMove = { // bewegte Teile
 // Zahnrad außen am Gehäuse, dreht um x: Ort je Maschine
 export const machineGear = { hopper: [1.18, 0.42, -0.42, 0.34], washer: [1.24, 0.62, -0.62, 0.32], packer: [1.26, 0.6, 0.62, 0.36] };
 export const gearGeo = () => { const g = N().add(zahn(1, 11, 0.22, 0.36, 0.42, { f: 0.05 }), MESS, { r: [0, PI / 2, 0], k: K.metall, mal: (c, x, y) => { c.lerp(F(MESSL), Math.hypot(x, y) > 0.72 ? 0.75 : 0.1); } }).add(rolle(0.22, 0.6, 0.06, 14), '#c4702a', { r: [0, 0, PI / 2], k: K.metall }); for (let i = 0; i < 4; i++) g.add(latte([0, cos(i * PI / 2) * 0.15, sin(i * PI / 2) * 0.15], [0, cos(i * PI / 2) * 0.46, sin(i * PI / 2) * 0.46], 0.16, 0.14, { oben: [1, 0, 0], ende: 'offen' }), '#d98f2c', { k: K.metall }); return bau(g, { boden: -9, stark: 0.4 }); };
+export { portal, boden, pfeile, fuesse, niet, rohr, muffe, uhr, birne, bau };

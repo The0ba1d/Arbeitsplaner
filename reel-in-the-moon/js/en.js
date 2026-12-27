@@ -7,7 +7,7 @@ export const EN = {
 
   // Menüs
   'Verbessern': 'Upgrades', 'Fahrzeuge': 'Vehicles', 'Waren': 'Goods', 'Erfolge': 'Achievements', 'Karte': 'Map', 'Optionen': 'Options',
-  'Besseres Werkzeug löst Fundstücke schneller und reicht weiter.': 'Better tools free your finds faster and reach further.', 'Kommt nach dem {0}': 'Comes after: {0}', 'Kraft {0}, Radius {1}': 'Power {0}, radius {1}', 'In der Pfote': 'In your paw', 'Eingelagert': 'In storage',
+  'Besseres Werkzeug löst Fundstücke schneller und reicht weiter.': 'Better tools free your finds faster and reach further.', 'Kommt nach: {0}': 'Comes after: {0}', 'Kraft {0}, Radius {1}': 'Power {0}, radius {1}', 'In der Pfote': 'In your paw', 'Eingelagert': 'In storage',
   'Kleine Schritte, die sich vervielfachen.': 'Small steps that multiply.', 'Voll ausgebaut': 'Maxed out',
   'Jede Ladefläche zählt dauerhaft zu deinem Platz dazu.': 'Every cargo bed adds to your space for good.', 'Tempo ×{0}, +{1} Plätze': 'Speed ×{0}, +{1} slots', 'Aussteigen': 'Get out', 'Fahren': 'Drive',
   'Mondwinde': 'Moon winch', 'Je näher der Mond, desto weiter weicht das Meer.': 'The closer the moon, the further the sea retreats.', 'Das Meer ist schon weg, aber der Weg ist noch versperrt: {0}. Für den nächsten Zug muss erst dieses Tor aufgehen.': 'The sea is gone, but the way is still blocked: {0}. This gate has to open before the next pull.', 'Es fehlen {0}.': 'Still needed: {0}.',
