@@ -110,15 +110,15 @@ export function tiere() {
       const nx = c.x + Math.cos(c.a) * c.v * dt, nz = c.z + Math.sin(c.a) * c.v * dt; if (height(nx, nz) > flut - 0.3) { c.x = nx; c.z = nz; } else c.a += 2;
       c.l = damp(c.l, Math.min(1, Math.abs(c.v)), 10, dt); const st = 1 + Math.sin(T * 26 + i) * 0.09 * c.l + Math.sin(T * 2.4 + i) * 0.03, wink = (1 - c.l) * Math.max(0, Math.sin(T * 0.9 + i * 2.3) - 0.7);
       km.setMatrixAt(i, _m.compose(_p.set(c.x, height(c.x, c.z) + Math.abs(Math.sin(T * 13 + i)) * 0.05 * c.l, c.z), _q.setFromEuler(_e.set(-wink * 0.5, -c.a, Math.sin(T * 26 + i) * 0.08 * c.l + Math.sin(T * 14) * wink * 0.4)), _s.set(0.92 / Math.sqrt(st), 0.92 * st, 0.92 / Math.sqrt(st)))); });
-    const wiese = (x, z) => { const r = regionAt(x, z); return (r === 0 || r === 3) && height(x, z) > flut + 0.9; };
+    const wiese = (x, z) => { const r = regionAt(x, z); return (r === 0 || r === 3 || r === 11) && height(x, z) > flut + 0.9; };
     if (fm[0].visible) falter.forEach((f, i) => {
-      if (weit(G, f, 48)) { f.g = 0; const o = nacht < 0.5 && suche(G, 8, 44, wiese, 1); if (o) [f.x, f.z] = o; }
-      f.g = damp(f.g, weit(G, f, 48) || nacht > 0.6 ? 0 : 1, 1.5, dt); if (f.g < 0.02) { for (const m of fm) m.setMatrixAt(i, NULL); return; }
+      if (weit(G, f, 48)) { f.g = 0; const o = (nacht < 0.5 || G.region === 11) && suche(G, 8, 44, wiese, 1); if (o) [f.x, f.z] = o; }
+      f.g = damp(f.g, weit(G, f, 48) || (nacht > 0.6 && G.region !== 11) ? 0 : 1, 1.5, dt); if (f.g < 0.02) { for (const m of fm) m.setMatrixAt(i, NULL); return; }
       const t = T * 0.55 + f.ph, x = f.x + Math.sin(t) * 2.6 + Math.sin(t * 2.3) * 0.8, z = f.z + Math.cos(t * 0.8) * 2.6 + Math.cos(t * 2.9) * 0.6, y = height(x, z) + 1.3 + Math.sin(t * 1.7) * 0.6 + Math.sin(T * 9 + f.ph) * 0.08, yaw = Math.atan2(Math.cos(t) * 2.6 + Math.cos(t * 2.3) * 1.84, -Math.sin(t * 0.8) * 2.08 - Math.sin(t * 2.9) * 1.74), fl = 0.35 + Math.sin(T * 15 + f.ph) * 0.95;
       _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(-0.35, yaw, 0)), _s.setScalar(0.62 * f.g)); for (const k of [0, 1]) { fm[k].setMatrixAt(i, _w.makeRotationZ(k ? -fl : fl).premultiply(_m)); } });
-    const tief = G.region === 5 || regionAt(P.x, P.z) === 5, glimm = tief ? smooth(0.35, 0.9, nacht) : 0; qm.visible = glimm > 0.01;
+    const tief = G.region === 5 || G.region === 10, glimm = tief ? smooth(0.35, 0.9, nacht) : 0; // im Walgrund schweben sie auch qm.visible = glimm > 0.01;
     if (qm.visible) quallen.forEach((q, i) => {
-      if (weit(G, q, 60)) { const o = suche(G, 9, 52, (x, z) => regionAt(x, z) === 5 && height(x, z) > flut, 3); if (o) [q.x, q.z] = o; else { qm.setMatrixAt(i, NULL); return; } }
+      if (weit(G, q, 60)) { const o = suche(G, 9, 52, (x, z) => regionAt(x, z) === G.region && height(x, z) > flut, 3); if (o) [q.x, q.z] = o; else { qm.setMatrixAt(i, NULL); return; } }
       const t = T * 1.5 + q.ph, puls = Math.sin(t), x = q.x + Math.sin(T * 0.13 + q.ph) * 4, z = q.z + Math.cos(T * 0.11 + q.ph * 2) * 4, s = q.sc * glimm * smooth(60, 50, Math.hypot(q.x - P.x, q.z - P.z));
       qm.setMatrixAt(i, _m.compose(_p.set(x, height(x, z) + q.h + Math.sin(t - 0.9) * 0.35 + Math.sin(T * 0.3 + q.ph) * 0.8, z), _q.setFromEuler(_e.set(Math.sin(T * 0.4 + q.ph) * 0.18, T * 0.1 + q.ph, Math.cos(T * 0.33 + q.ph) * 0.18)), _s.set(s * (1 - puls * 0.13), s * (1 + puls * 0.14), s * (1 - puls * 0.13)))); });
     // Fischschwarm: zieht seinen Kreis im tiefen Wasser und springt nacheinander

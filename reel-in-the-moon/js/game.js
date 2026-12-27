@@ -14,6 +14,7 @@ import { play } from './audio.js';
 import { animOle, tiere } from './leben.js';
 import { opt } from './opt.js';
 import { figur } from './figuren.js';
+import { tickLuft } from './luft.js';
 
 const UP = Object.fromEntries(UPGRADES.map(u => [u.id, u])), VD = Object.fromEntries(VEHICLES.map(v => [v.id, v]));
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -437,7 +438,7 @@ export class Game {
     this.tickAmbient(dt); this.tickCamera(dt); this.tickMoon(); this.tore.tick(dt, s.tor, this.level, this.cine?.tor ? { r: this.cine.tor, k: clamp((this.cine.t - 1.5) / 3.6, 0, 1) } : null); this.kisten.forEach((t, i) => { t.kick = Math.max(0, t.kick - dt * 4); this.tore.kisten[i].scale.set(1 + t.kick * 0.06, 1 - t.kick * 0.08, 1 + t.kick * 0.06); });
     const t = this.mode === 'play' && !this.build ? this.target() : null; this.arrow.visible = !!t && Math.hypot(t.x - fx, t.z - fz) > 6; if (t) { this.arrow.position.set(t.x, height(t.x, t.z) + (t.solid > 2 ? 7.5 : 4.2) + Math.sin(T * 3.4) * 0.45, t.z); this.arrow.rotation.y = T * 1.6; }
     const far = this.mode !== 'play'; U.fogR.value.set(damp(U.fogR.value.x, far ? 150 : 75, 2, dt), damp(U.fogR.value.y, far ? 760 : 330, 2, dt)); this.tint.lerp(_col.set(REGIONS[Math.max(0, this.region)].fog), 1 - Math.exp(-1.2 * dt)); U.grid.value = damp(U.grid.value, this.build ? 1 : 0, 8, dt); U.focus.value.copy(this.pos); U.ring.value.set(this.pos.x, this.pos.z, this.v.radius, damp(U.ring.value.w, this.mode === 'play' && !this.build ? (this.collecting ? 0.75 : 0.32) : 0, 8, dt)); finalPass.uniforms.tilt.value = damp(finalPass.uniforms.tilt.value, this.mode === 'play' && !this.build && this.cam.e < 0.3 ? 1 : this.cam.e > 0.3 ? 0 : 0.15, 4, dt);
-    water.position.y = this.level + Math.sin(T * 0.45) * 0.05; U.level.value = this.level; setDay(this.mode === 'title' ? 0.6 : s.day, this.cam.e > 0.5 && this.mode === 'play' ? _p.set(this.pos.x - Math.sin(this.cam.yaw) * 22, this.pos.y, this.pos.z - Math.cos(this.cam.yaw) * 22) : this.mode === 'play' ? this.pos : this.cam.look, this.tint); tickSky(this.pos);
+    water.position.y = this.level + Math.sin(T * 0.45) * 0.05; U.level.value = this.level; setDay(this.mode === 'title' ? 0.6 : s.day, this.cam.e > 0.5 && this.mode === 'play' ? _p.set(this.pos.x - Math.sin(this.cam.yaw) * 22, this.pos.y, this.pos.z - Math.cos(this.cam.yaw) * 22) : this.mode === 'play' ? this.pos : this.cam.look, this.tint); tickSky(this.pos); tickLuft(dt, this.pos, this.region, this.mode === 'play');
   }
   // Umsehen für Maus, Finger und Controller: von außen kreist die Kamera, in der Egoperspektive dreht sich der Kopf
   schau(dx, dy) { const c = this.cam; c.yaw -= dx; if (this.imKopf()) c.hoch = clamp(c.hoch - dy, -1.25, 1.2); else c.pitch = clamp(c.pitch + dy, 0.2, 1.25); }

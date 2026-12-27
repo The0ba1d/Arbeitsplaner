@@ -114,8 +114,8 @@ export class Net {
   }
   hover() { const b = this.g.build; if (b?.b) this.g.buildHover(b.b); }
   setRoster(l) {
-    const g = this.g, now = new Map(l.filter(e => e[0] !== g.slot)); for (const A of [...g.peers.values()]) if (!now.has(A.slot)) { hooks.toast(tx('{0} ist gegangen', A.name), ''); g.dropPeer(A.slot); }
-    const first = !this.met; this.met = true; for (const [slot, name, fig] of now) if (!g.peers.has(slot)) { g.addPeer(slot, clean(name), figur(fig)); if (!first) hooks.toast(tx('{0} ist da', clean(name)), ''); } else g.setFigur(figur(fig), g.peers.get(slot)); this.h.changed();
+    const g = this.g, da = l.filter(e => e[0] !== g.slot), now = new Set(da.map(e => e[0])); for (const A of [...g.peers.values()]) if (!now.has(A.slot)) { hooks.toast(tx('{0} ist gegangen', A.name), ''); g.dropPeer(A.slot); }
+    const first = !this.met; this.met = true; for (const [slot, name, fig] of da) if (!g.peers.has(slot)) { g.addPeer(slot, clean(name), figur(fig)); if (!first) hooks.toast(tx('{0} ist da', clean(name)), ''); } else g.setFigur(figur(fig), g.peers.get(slot)); this.h.changed();
   }
 
   // ---- Kommen und Gehen
