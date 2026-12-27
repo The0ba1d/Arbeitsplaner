@@ -1,6 +1,6 @@
-# Ebbe & Fund
+# Reel in the Moon
 
-Englischer Name: Reel in the Moon. Beide Schriftzüge stehen in `NAME` in `js/sprache.js`.
+Auf Deutsch heißt das Spiel „Ebbe & Fund“. Beide Schriftzüge stehen in `NAME` in `js/sprache.js`.
 
 Gemütliches 3D-Incremental im Browser. Otter Ole zieht den Mond am Seil näher, das Meer weicht zurück und gibt Gebiet um Gebiet frei. Dort sammelt man Fundstücke, kauft Werkzeuge und Fahrzeuge und baut Förderbänder bis zum Markt.
 
@@ -8,7 +8,7 @@ Gemütliches 3D-Incremental im Browser. Otter Ole zieht den Mond am Seil näher,
 
 Im Browser, allein: kein Build nötig, nur ein Webserver (ES-Module laufen nicht über `file://`):
 
-    cd ebbe-und-fund && python3 -m http.server 8000
+    cd reel-in-the-moon && python3 -m http.server 8000
 
 ## Zusammen spielen über Steam
 
@@ -16,7 +16,7 @@ Bis zu vier Spieler teilen sich eine Welt, einen Geldbeutel, Werkzeuge und alle 
 
 Steam-Lobbys brauchen die Desktop-Version (Node.js 22 und ein laufender, angemeldeter Steam-Client):
 
-    cd ebbe-und-fund/desktop
+    cd reel-in-the-moon/desktop
     npm install
     npm start                 # direkt spielen
     npm run bauen             # fertige Windows-Version nach desktop/fertig (auch: npm run bauen linux)
@@ -68,7 +68,7 @@ Wie das Spiel aussehen soll, steht in `STIL.md`.
 
 Ohne eigene Wahl beginnt das Spiel mit „Schön“ (kleine Bildschirme: „Mittel“) und senkt die Stufe, wenn es ruckelt.
 
-Der Spielstand liegt in `localStorage` (`ebbe-und-fund-v1`). Neue Bauteile in `BUILD` immer hinten anhängen, weil Spielstände den Index speichern.
+Der Spielstand liegt in `localStorage` (`ebbe-und-fund-v1`). Der alte Name in den Schlüsseln, im Paketnamen und in der Lobby-Kennung bleibt, sonst fände das Spiel vorhandene Spielstände nicht mehr. Neue Bauteile in `BUILD` immer hinten anhängen, weil Spielstände den Index speichern.
 
 `three.js` (MIT) sowie Fredoka und Nunito (OFL) liegen mit Lizenz in `vendor/` und `fonts/`.
 
