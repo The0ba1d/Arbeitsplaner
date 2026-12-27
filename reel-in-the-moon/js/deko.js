@@ -150,7 +150,7 @@ export function buildDecor() {
       const v = 0.9 + r() * 0.18, g = 0.97 + r() * 0.06; tc.set(o.farben ? o.farben[i % o.farben.length] : '#ffffff');
       _q.setFromEuler(_e.set(l[5], o.kamm ? wind(l[0], l[2]) + (l[4] / TAU - 0.5) * 1.6 : l[4], l[5] * 0.7)); if (o.neig) { hang(l[0], l[2], _q2, o.neig); _q.premultiply(_q2); }
       const d = S.dazu(l[0], l[1], l[2], _q, l[3], l[3], l[3], v * tc.r, v * g * tc.g, v * tc.b); if (o.rund) stempel(l[0], l[2], o.rund * l[3]);
-      if (l.ob && l.ob.r > 0.9) return; d.r = o.solid ? 0.2 : 0.35 * l[3]; d.o = l.ob; merke(d);
+      if (l.ob) l.ob.d = d; if (l.ob && l.ob.r > 0.9) return; d.r = o.solid ? 0.2 : 0.35 * l[3]; d.o = l.ob; merke(d);
     });
   };
   place('grass', 0, 260, { clump: 9, spread: 11, s: [0.8, 1.6], sway: 0.05, minH: 1.4, kamm: 1, rund: 2.4 }); place('rock', 0, 26, { s: [0.5, 1.5], min: -2.5, rund: 4, neig: 0.8 }); place('starfish', 0, 26, { s: [0.7, 1.2], shadow: false, neig: 1 }); place('post', 0, 12, { clump: 6, spread: 6, rund: 2.6 });
@@ -165,6 +165,8 @@ export function buildDecor() {
   for (const g of [...GROSS_A, ...GROSS_B]) place(...g);
   baueWege([...obstacles, ...KRAM.map(k => ({ x: k[0], z: k[1], r: k[2] }))]); baueGrenzen(wege, obstacles); waende(sorte); laternen(sorte); bewuchs(sorte); for (const s of sorten) s.fertig(); bestand.neu = true; scene.add(bestand);
   priele(); strudel();
+  // Große Hindernisse der äußeren Gebiete räumen die Einfahrt. Die alten bleiben stehen, ihre Lage steckt in Spielständen
+  for (const T of tore) for (const o of obstacles) { if (!o.d || regionAt(o.x, o.z) < ALT) continue; const x = o.x - T.x, z = o.z - T.z; if (Math.abs(x * T.nx + z * T.nz) < 13 + o.r && Math.abs(x * T.nz - z * T.nx) < 8 + o.r) { o.d.f.M.fill(0, o.d.i * 16, o.d.i * 16 + 16); o.r = 0; bestand.neu = true; } }
   for (const T of tore) for (let a = -6; a <= 6; a += 2) for (let b = -5; b <= 5; b += 2.5) clearDeco(T.x + T.nz * a + T.nx * b, T.z - T.nx * a + T.nz * b); // Durchfahrten freihalten
 }
 
