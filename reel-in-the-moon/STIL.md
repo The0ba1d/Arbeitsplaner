@@ -16,6 +16,12 @@ Ziel: ein moderner, warmer Animationsfilm-Look mit gemalten Oberflächen und seh
 ## Oberflächen
 Jedes Bauteil trägt seine Oberflächenart (`k: K.fell` usw., `js/geo.js`). Wie sie aussieht, entscheidet allein das Material in `js/gfx.js`. Muster sind gemalt, nicht fotografisch: weiche Maserung, breite Pinselstriche, wenig Rauschen.
 
+## Gebiete
+Jedes Gebiet erkennt man am Bild, nicht nur an der Bodenfarbe: ein Wahrzeichen, eine Hauptfarbe, eine Form, die sich wiederholt, eine Sorte Teilchen in der Luft. Salz: weiße Stufen, rosa Becken. Glut: sechseckiger Basalt, warme Risse. Eis: erstarrte Wellen, Schnee. Stadt: Säulen, Mosaik, Türkis und Gold. Wal: schlafende Riesen, helle Rippen. Mond: Krater, silberne Blüten.
+
+## Figuren
+Gleicher Körperbau und gleiche Bewegung, damit jede Kleidung und jedes Werkzeug passt. Unterscheiden müssen sie sich an der Silhouette (Ohren, Schweif, Kopfbedeckung), auch von hinten und von weit weg. In der Egoperspektive sieht man die eigenen Arme, also gehören Fell und Ärmel dazu.
+
 ## Regeln
 - Alles entsteht im Code, keine Bilddateien.
 - Hindernisse (Lage und Radius) bleiben unverändert, sonst passen Spielstände und Koop-Welten nicht mehr zusammen. Neuer Bewuchs benutzt einen eigenen Zufallsgenerator und ist nie fest.

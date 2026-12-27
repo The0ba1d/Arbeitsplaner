@@ -2,7 +2,7 @@
 
 Auf Deutsch heißt das Spiel „Ebbe & Fund“. Beide Schriftzüge stehen in `NAME` in `js/sprache.js`.
 
-Gemütliches 3D-Incremental im Browser. Otter Ole zieht den Mond am Seil näher, das Meer weicht zurück und gibt Gebiet um Gebiet frei. Dort sammelt man Fundstücke, kauft Werkzeuge und Fahrzeuge und baut Förderbänder bis zum Markt.
+Gemütliches 3D-Incremental im Browser. Otter Ole (oder eine von fünf anderen Figuren) zieht den Mond am Seil näher, das Meer weicht zurück und gibt nacheinander zwölf Gebiete frei. Dort sammelt man Fundstücke, kauft Werkzeuge und Fahrzeuge und baut Förderbänder bis zum Markt.
 
 ## Starten
 
@@ -46,7 +46,11 @@ Im Spiel „Zusammen spielen“ wählen, Welt öffnen und Freunde über Steam od
 | `desktop/` | Desktop-Hülle (Electron) und Verbindung zum Steam-Client |
 | `js/models.js` | Sammelpunkt aller 3D-Modelle. Alles ist Code, es gibt keine Modell- oder Bilddateien |
 | `js/geo.js`, `js/formen.js`, `js/m-form.js` | Farben, Grundformen, Oberflächenarten `K` |
-| `js/m-ole.js`, `js/leben.js`, `js/m-figuren.js` | Ole samt Fell und Bewegung, Tiere, Werkzeuge, Fahrzeuge |
+| `js/figuren.js`, `js/m-ole*.js` | Wählbare Figuren: Liste, gemeinsamer Körperbau samt Bewegung, je Figur eine Datei, Arme für die Egoperspektive |
+| `js/leben.js`, `js/m-figuren.js` | Tiere, Werkzeuge, Fahrzeuge |
+| `js/gebiet-a.js`, `js/gebiet-b.js` | Tor, Wahrzeichen, Bewuchs und Waren der Gebiete 6 bis 8 und 9 bis 11 |
+| `js/soil-a.js`, `js/soil-b.js` | Bodenmuster dieser Gebiete |
+| `js/luft.js` | Teilchen in der Luft je Gebiet: Schnee, Funken, Glitzer |
 | `js/m-bauten.js`, `js/m-masch.js`, `js/m-fund.js` | Gebäude, Bänder und Maschinen, Fundstücke |
 | `js/m-natur.js`, `js/deko.js` | Pflanzen, Steine, Wracks und ihre Verteilung, Priele, Hindernisse |
 | `js/gfx.js` | Auflösung und Grafikstufen, Licht, Schatten, Tageslauf, Vorschaubilder |
@@ -72,6 +76,12 @@ Der Spielstand liegt in `localStorage` (`ebbe-und-fund-v1`). Der alte Name in de
 
 `three.js` (MIT) sowie Fredoka und Nunito (OFL) liegen mit Lizenz in `vendor/` und `fonts/`.
 
+## Figuren und Blick
+
+Die Figur ist nur Aussehen und eine Einstellung des Geräts (`opt.figur`), sie steht nicht im Spielstand. Im Koop geht sie mit der Anmeldung zum Gastgeber und von dort an alle. Eine neue Figur braucht einen Eintrag in `FIGUREN` und eine Datei `js/m-ole-….js`.
+
+Taste V (Controller: rechter Stick gedrückt, Handy: Augenknopf) wechselt in die Egoperspektive, das Mausrad ganz heran und wieder heraus ebenfalls. Beim Bauen und auf der Karte zeigt das Spiel immer die Außenansicht. `game.cam.ego` ist der Wunsch, `game.cam.e` der weiche Übergang von 0 bis 1.
+
 ## Texte, Eingabe, Steam
 
 **Texte.** Jeder sichtbare Satz läuft durch `tx('…')` und braucht eine Zeile in `js/en.js`. Fehlende Übersetzungen sammelt `fehlend` in `js/sprache.js`. Was Koop-Spieler einander schicken, bleibt deutsch und wird erst beim Empfänger übersetzt.
@@ -79,6 +89,10 @@ Der Spielstand liegt in `localStorage` (`ebbe-und-fund-v1`). Der alte Name in de
 **Eingabe.** Tasten stehen in `AKTIONEN` (`js/tasten.js`), Knöpfe in `js/pad.js`. Welches Zeichen auf einem Knopf steht, sagt `taste()`. Menüs brauchen für den Controller nichts Eigenes: Er springt zum nächsten Knopf in der gedrückten Richtung.
 
 **Steam.** Erfolge, Cloud und Bildschirmtastatur laufen über `desktop/steam.cjs`. Was in Steamworks einzutragen ist, steht in `desktop/STEAMWORKS.md`. Wurde auf zwei Geräten getrennt weitergespielt, fragt das Spiel beim Start, welcher Stand gilt.
+
+## Ein neues Gebiet
+
+Eintrag in `REGIONS`, zwei Waren am Ende von `ITEMS`, drei Funde in `FINDS`, ein Tor in `TORE`, dazu Modelle und Bodenmuster. Der Platz `wz` gehört dem Wahrzeichen. Danach `PROTO` erhöhen.
 
 ## Tore
 

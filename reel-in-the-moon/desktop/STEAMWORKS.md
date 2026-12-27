@@ -31,6 +31,12 @@ Die API-Namen müssen genau so angelegt werden. Nach der Veröffentlichung nicht
 | `TOR_KELP` | Vorhang auf | Öffne den Kelpvorhang. | Curtain Up | Open the kelp curtain. |
 | `TOR_WRACK` | Alle Mann von Bord | Spreng die Ankerkette am Schiffsrumpf. | All Ashore | Break the anchor chain on the ship's hull. |
 | `TOR_TIEFE` | Licht im Nebel | Vertreib die Nebelwand. | Light in the Fog | Drive away the wall of fog. |
+| `TOR_SALZ` | Mit einer Prise Salz | Lös das Salzwehr auf. | With a Pinch of Salt | Dissolve the Salt Weir. |
+| `TOR_GLUT` | Warme Pfoten | Öffne die Basaltpforte. | Warm Paws | Open the Basalt Gate. |
+| `TOR_EIS` | Das Eis ist gebrochen | Schieb den Eisriegel auf. | Breaking the Ice | Push the Ice Bar aside. |
+| `TOR_STADT` | Bürgermeister auf Zeit | Öffne das Stadttor. | Acting Mayor | Open the City Gate. |
+| `TOR_WAL` | Psst! | Geh zwischen den Walrippen hindurch. | Shh! | Pass between the Whale Ribs. |
+| `TOR_MOND` | Am anderen Ende der Leine | Öffne die Mondpforte. | At the Other End of the Line | Open the Moon Gate. |
 | `ERSTES_RAD` | Räder statt Pfoten | Kaufe dein erstes Fahrzeug. | Wheels, Not Paws | Buy your first vehicle. |
 | `FUHRPARK` | Fuhrpark | Besitze alle vier Fahrzeuge. | Full Fleet | Own all four vehicles. |
 | `MONDSOG` | Sog der Gezeiten | Hol dir das beste Werkzeug. | Pull of the Tides | Get the best tool. |
@@ -43,7 +49,7 @@ Die API-Namen müssen genau so angelegt werden. Nach der Veröffentlichung nicht
 | `GOLDENE_BAENDER` | Läuft bei dir | Verdiene 10.000 Taler pro Sekunde. | Smooth Running | Earn 10,000 coins per second. |
 | `STRANDGUT` | Was ist das denn? | Grabe deinen ersten besonderen Fund aus. | What's This? | Dig up your first special find. |
 | `EIN_PAAR` | Endlich ein Paar | Finde beide Gummistiefel, Größe 41. | A Pair at Last | Find both rubber boots, size 41. |
-| `MUSEUM` | Reif fürs Museum | Finde alle 18 besonderen Funde. | Museum Piece | Find all 18 special finds. |
-| `ZU_ZWEIT` | Pfote in Pfote | Spiele mit mindestens einem anderen Otter. | Paw in Paw | Play with at least one other otter. |
-| `VIER_OTTER` | Otterbande | Spiele zu viert in einer Welt. | Otter Gang | Play with four otters in one world. |
+| `MUSEUM` | Reif fürs Museum | Finde alle 36 besonderen Funde. | Museum Piece | Find all 36 special finds. |
+| `ZU_ZWEIT` | Pfote in Pfote | Spiele mit mindestens einem Freund. | Paw in Paw | Play with at least one friend. |
+| `VIER_OTTER` | Otterbande | Spiele zu viert in einer Welt. | Otter Gang | Play as a group of four in one world. |
 | `VOLLMOND` | Großer Vollmond | Lass die Flut alles zurückholen und beginne von vorn. | Great Full Moon | Let the tide take everything back and start over. |
