@@ -8,12 +8,13 @@ import { scene, camera, clay, U, setDay, quality, finalPass } from './gfx.js';
 import { tickSky, moon, water } from './welt.js';
 import { obstacles, clearDeco } from './deko.js';
 import { play } from './audio.js';
+import { animOle, tiere } from './leben.js';
 
 const UP = Object.fromEntries(UPGRADES.map(u => [u.id, u])), VD = Object.fromEntries(VEHICLES.map(v => [v.id, v]));
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = v3(), _p = v3(), _e = new THREE.Euler(), _n = v3(), UPV = v3(0, 1, 0), _col = new THREE.Color();
 const DX = [0, 1, 0, -1], DZ = [1, 0, -1, 0], key = (cx, cz) => (cx + 1000) * 4000 + cz + 1000;
-const SP = 0.4;
+const SP = 0.4, LEER = new THREE.BufferGeometry(), baue = o => o.traverse(m => { if (m.userData.f) m.geometry = m.userData.f(); });
 
 export function freshState() {
   return { v: 1, money: 0, total: 0, allTime: 0, tool: 0, up: {}, vehicles: [], moon: 0, pearls: 0, finds: [], bag: {}, quest: 0, questDone: 0, stat: { collected: 0, sold: 0, beltSold: 0, refined: 0, byType: {} }, tiles: [], pos: [4, 8], day: 0.05, last: 0, beltIncome: 0, sound: true, quality: -1, playtime: 0 };
@@ -253,18 +254,19 @@ export class Game {
     this.arrow = new THREE.Mesh(M.arrowGeo(), clay()); this.arrow.visible = false; scene.add(this.arrow);
   }
   makeAvatar(A, slot) {
-    const P = A.pl = new THREE.Group(), m = M.otter(COATS[slot]), mat = clay(), add = (g, x, y, z, par = P) => { const o = new THREE.Group(), e = new THREE.Mesh(g, mat); e.castShadow = e.receiveShadow = true; o.add(e); o.position.set(x, y, z); par.add(o); return o; };
-    const bd = A.bd = new THREE.Group(); P.add(bd); add(m.body, 0, 0, 0, bd); A.o = { head: add(m.head, 0, 1.4, 0, bd), al: add(m.arm, 0.5, 1.18, 0, bd), ar: add(m.arm, -0.5, 1.18, 0, bd), ll: add(m.leg, 0.24, 0.38, 0), lr: add(m.leg, -0.24, 0.38, 0), tail: add(m.tail, 0, 0.5, -0.42, bd), pack: add(m.pack, 0, 1.05, -0.62, bd) };
+    const mat = clay(); Object.assign(A, M.oleFigur(COATS[slot])); const P = A.pl;
     P.scale.setScalar(1.12); scene.add(P); this.setTool(A);
-    A.vg = {}; const mk = (id, extra) => { const g = new THREE.Group(), b = new THREE.Mesh(M.vehicleGeo[id](), mat); b.castShadow = b.receiveShadow = true; g.add(b); g.body = b; extra?.(g); g.visible = false; scene.add(g); A.vg[id] = g; };
-    const wh = (g, geo, l) => { g.wh = l.map(([x, y, z]) => { const w = new THREE.Mesh(geo, mat); w.position.set(x, y, z); w.castShadow = true; g.add(w); return w; }); };
-    mk('wagen', g => wh(g, M.wheelGeo.wagen(), [[0.72, 0.38, -1.2], [-0.72, 0.38, -1.2], [0.72, 0.38, -2.6], [-0.72, 0.38, -2.6]]));
-    mk('buggy', g => wh(g, M.wheelGeo.buggy(), [[1.05, 0.6, 1.05], [-1.05, 0.6, 1.05], [1.05, 0.6, -1.1], [-1.05, 0.6, -1.1]]));
-    mk('gleiter', g => { g.prop = new THREE.Mesh(M.propGeo(), mat); g.prop.position.set(0, 1.75, -1.55); g.add(g.prop); });
-    mk('krabbler', g => { const lg = M.crabLeg(), cg = M.crabClaw(); g.legs = []; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const o = new THREE.Group(), l = new THREE.Mesh(lg, mat); l.castShadow = true; if (s < 0) l.rotation.y = Math.PI; o.add(l); o.position.set(s * 1.35, 1.75, -0.8 + i * 0.85); o.rotation.y = s * (1 - i) * 0.32; o.ph = (i + (s > 0 ? 1 : 0)) % 2; o.sd = s; g.add(o); g.legs.push(o); } g.claws = [-1, 1].map(s => { const c = new THREE.Mesh(cg, mat); c.castShadow = true; c.position.set(s * 1.55, 1.9, 1.1); c.rotation.y = -s * 0.25; g.add(c); return c; }); });
+    // Jedes Fahrzeugteil kennt seine Bauanleitung (userData.f); gebaut wird erst beim ersten Einsteigen
+    const teil = (f, par, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(LEER, mat); m.userData.f = f; m.castShadow = m.receiveShadow = true; m.position.set(x, y, z); par.add(m); return m; };
+    A.vg = {}; const mk = (id, extra) => { const g = new THREE.Group(); g.body = teil(M.vehicleGeo[id], g); extra?.(g); g.visible = false; scene.add(g); A.vg[id] = g; };
+    const wh = (g, geo, l) => { g.wh = l.map(([x, y, z]) => { const w = teil(geo, g, x, y, z); w.rotation.order = 'YXZ'; return w; }); };
+    mk('wagen', g => wh(g, M.wheelGeo.wagen, [[0.72, 0.38, -1.2], [-0.72, 0.38, -1.2], [0.72, 0.38, -2.6], [-0.72, 0.38, -2.6]]));
+    mk('buggy', g => wh(g, M.wheelGeo.buggy, [[1.05, 0.6, 1.05], [-1.05, 0.6, 1.05], [1.05, 0.6, -1.1], [-1.05, 0.6, -1.1]]));
+    mk('gleiter', g => { g.prop = teil(M.propGeo, g.body, 0, 1.75, -1.55); });
+    mk('krabbler', g => { g.legs = []; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const o = new THREE.Group(), l = teil(M.crabLeg, o); if (s < 0) l.rotation.y = Math.PI; o.position.set(s * 1.35, 1.75, -0.8 + i * 0.85); o.rotation.y = s * (1 - i) * 0.32; o.ph = (i + (s > 0 ? 1 : 0)) % 2; o.sd = s; g.add(o); g.legs.push(o); } g.claws = [-1, 1].map(s => { const c = teil(M.crabClaw, g, s * 1.55, 1.9, 1.1); c.rotation.y = -s * 0.25; return c; }); g.lid = teil(M.crabLid, g.body, 0, 3.62, 1.22); });
   }
   dropAvatar(A) { scene.remove(A.pl); for (const k in A.vg) scene.remove(A.vg[k]); }
-  setTool(only) { for (const A of only ? [only] : [this, ...this.peers.values()]) { if (A.toolM) A.o.ar.remove(A.toolM); const g = M.toolGeo[this.s.tool](); A.toolM = null; if (g) { A.toolM = new THREE.Mesh(g, clay()); A.toolM.castShadow = true; A.toolM.position.set(0, -0.55, 0.1); A.toolM.rotation.x = -0.75; A.o.ar.add(A.toolM); } } }
+  setTool(only) { for (const A of only ? [only] : [this, ...this.peers.values()]) { A.toolM?.removeFromParent(); const g = M.toolGeo[this.s.tool](); A.toolM = null; if (g) { A.toolM = new THREE.Mesh(g, clay()); A.toolM.castShadow = true; A.toolM.userData.f = M.toolGeo[this.s.tool]; A.toolM.position.set(0, -0.36, 0.05); A.o.er.add(A.toolM); } } }
   groundY(x, z, veh) { const h = height(x, z); if (veh && VD[veh].hover) return Math.max(h, this.level) + 0.25; const t = this.tileAt(x, z); return t && (!veh || veh === 'wagen') ? h + (t.kind === 'belt' || t.kind === 'cross' ? 0.62 : 0.8) : h; }
   blocked(x, z) { const hv = this.vehicle && VD[this.vehicle].hover; if (x < B.x0 + 6 || x > B.x1 - 6 || z < B.z0 + 6 || z > B.z1 - 6) return 1; const h = height(x, z); if (!hv && h < this.level - 0.75 && h < height(this.pos.x, this.pos.z) + 0.02) return 2; const r = this.vehicle && this.vehicle !== 'wagen' ? 1.3 : 0.55; for (const o of obstacles) if (o.r > 0 && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2 && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.x - this.pos.x) ** 2 + (o.z - this.pos.z) ** 2) return 1; const t = this.tileAt(x, z), t0 = this.tileAt(this.pos.x, this.pos.z); if (t && t !== t0 && t.kind !== 'belt' && t.kind !== 'ramp' && t.kind !== 'hopper' && t.kind !== 'cross' && this.vehicle !== 'krabbler') return 1; return 0; }
   movePlayer(dt) {
@@ -277,14 +279,13 @@ export class Game {
     this.idle = v < 0.5 ? this.idle + dt : 0;
   }
   animPlayer(dt, A = this) {
-    const T = this.time, P = A.pl, o = A.o, v = A.moving, id = A.vehicle, sit = id && id !== 'wagen', V = id && A.vg[id];
+    if (A.stufeQ !== quality.level) { A.stufeQ = quality.level; A.stufe(); if (A.toolM) baue(A.toolM); }
+    const T = this.time, P = A.pl, v = A.moving, id = A.vehicle, sit = id && id !== 'wagen', V = id && A.vg[id];
     const e = 1.1, nx = height(A.pos.x - e, A.pos.z) - height(A.pos.x + e, A.pos.z), nz = height(A.pos.x, A.pos.z - e) - height(A.pos.x, A.pos.z + e);
-    if (V) { V.position.copy(A.pos); _n.set(nx, 2 * e, nz).normalize(); if (id === 'gleiter' || id === 'krabbler') _n.lerp(UPV, 0.6).normalize(); _q.setFromUnitVectors(UPV, _n).multiply(new THREE.Quaternion().setFromAxisAngle(UPV, A.yaw)); if (!A.vehPos) { V.quaternion.copy(_q); A.vehPos = 1; } V.quaternion.slerp(_q, 1 - Math.exp(-12 * dt)); V.wh?.forEach((w, i) => { w.rotation.x += v * dt / (id === 'buggy' ? 0.62 : 0.38); }); if (V.prop) { V.prop.rotation.z += dt * (8 + v * 2); V.position.y += Math.sin(T * 2.2) * 0.12; } if (V.legs) { const ph = T * Math.min(16, 3 + v * 0.7), a = clamp(v / 6, 0, 1); V.legs.forEach(L => { const f = Math.sin(ph + L.ph * Math.PI); L.rotation.z = L.sd * (0.05 + Math.max(0, f) * 0.35 * a); L.rotation.x = Math.cos(ph + L.ph * Math.PI) * 0.25 * a; }); V.body.position.y = Math.sin(ph * 2) * 0.1 * a + Math.sin(T * 1.6) * 0.05; V.claws.forEach((c, i) => { c.rotation.x = Math.sin(T * (A.collecting ? 9 : 1.6) + i * 2) * (A.collecting ? 0.35 : 0.1); }); } if (id === 'buggy') V.body.position.y = Math.sin(T * 22) * 0.012 + Math.sin(T * 9) * 0.03 * clamp(v / 10, 0, 1); }
+    if (V && V.stufeQ !== quality.level) { V.stufeQ = quality.level; baue(V); }
+    if (V) { V.position.copy(A.pos); _n.set(nx, 2 * e, nz).normalize(); if (id === 'gleiter' || id === 'krabbler') _n.lerp(UPV, 0.6).normalize(); _q.setFromUnitVectors(UPV, _n).multiply(new THREE.Quaternion().setFromAxisAngle(UPV, A.yaw)); if (!A.vehPos) { V.quaternion.copy(_q); A.vehPos = 1; } V.quaternion.slerp(_q, 1 - Math.exp(-12 * dt)); V.wh?.forEach((w, i) => { w.rotation.x += v * dt / (id === 'buggy' ? 0.62 : 0.36); if (id === 'buggy' && i < 2) w.rotation.y = damp(w.rotation.y, clamp((A.an?.turn || 0) * 0.3, -0.5, 0.5), 9, dt); }); if (V.prop) { V.prop.rotation.z += dt * (8 + v * 2); V.position.y += Math.sin(T * 2.2) * 0.12; } if (V.legs) { const ph = T * Math.min(16, 3 + v * 0.7), a = clamp(v / 6, 0, 1); V.legs.forEach(L => { const f = Math.sin(ph + L.ph * Math.PI); L.rotation.z = L.sd * (0.05 + Math.max(0, f) * 0.35 * a); L.rotation.x = Math.cos(ph + L.ph * Math.PI) * 0.25 * a; }); V.body.position.y = Math.sin(ph * 2) * 0.1 * a + Math.sin(T * 1.6) * 0.05; V.lid.rotation.x = -0.72 + 1.15 * Math.max(0, Math.sin(T * 0.9 + A.slot) * 40 - 39) - 0.1 * Math.sin(T * 0.37); V.claws.forEach((c, i) => { c.rotation.x = Math.sin(T * (A.collecting ? 9 : 1.6) + i * 2) * (A.collecting ? 0.35 : 0.1); }); } if (id === 'buggy' || id === 'gleiter') { const B = V.body, a = A.an, f = clamp(v / 10, 0, 1), g = id === 'gleiter' ? 1.6 : 1; if (id === 'buggy') B.position.y = Math.sin(T * 22) * 0.01 + Math.sin(T * 9) * 0.03 * f; if (a) B.rotation.set(damp(B.rotation.x, clamp(-a.acc * 0.006, -0.09, 0.09) * g, 6, dt), 0, damp(B.rotation.z, clamp(a.turn * 0.03, -0.08, 0.08) * -g, 6, dt)); } }
     P.position.copy(A.pos); if (sit) { const S = { buggy: [0, 0.68, -0.02], gleiter: [0, 0.78, 0.12], krabbler: [0, 2.72, 0.05] }[id]; _p.set(...S).applyQuaternion(V.quaternion); P.position.copy(V.position).add(_p); P.quaternion.copy(V.quaternion); } else P.rotation.set(0, A.yaw, 0);
-    const w = clamp(v / 7, 0, 1.4), ph = T * (8 + v * 0.42), sw = sit ? 0 : Math.sin(ph) * w;
-    o.ll.rotation.x = sit ? -1.35 : sw * 0.95; o.lr.rotation.x = sit ? -1.35 : -sw * 0.95; o.ll.position.y = o.lr.position.y = 0.38; A.bd.position.y = sit ? 0 : Math.abs(Math.cos(ph)) * 0.13 * w; A.bd.rotation.z = sit ? 0 : Math.sin(ph) * 0.07 * w; A.bd.rotation.x = sit ? 0 : 0.1 * w; A.bd.scale.y = 1 + Math.sin(T * 2.3) * 0.014;
-    o.al.rotation.set(sit ? -1.15 : -sw * 0.8, 0, 0.32 - 0.1 * w); const work = A.collecting && !sit; o.ar.rotation.set(sit ? -1.15 : work ? -0.35 + Math.sin(T * 10) * 0.42 : sw * 0.45 - 0.2, 0, -0.32 + 0.1 * w); if (A.toolM) A.toolM.visible = !sit;
-    o.tail.rotation.set(-0.25 + Math.sin(T * 3) * 0.08, Math.sin(T * (2.4 + w * 5)) * 0.35, 0); o.head.rotation.set(-0.06 + Math.sin(T * 1.7) * 0.03, A.idle > 3 ? Math.sin(T * 0.7) * 0.55 : 0, Math.sin(ph) * 0.05 * w); const f = 0.7 + 0.45 * (A === this ? clamp(this.bagN / this.v.cap, 0, 1) : A.fill); o.pack.scale.set(f, f, f);
+    animOle(A, dt, T, { fill: A === this ? clamp(this.bagN / this.v.cap, 0, 1) : A.fill, titel: this.mode === 'title' });
     if (v > 4 && Math.random() < dt * v * (id ? 1.6 : 0.8)) { const h = height(A.pos.x, A.pos.z), wet = h < this.level + 0.1; this.puff(A.pos.x - Math.sin(A.yaw) * (id ? 1.6 : 0.3) + (Math.random() - 0.5), Math.max(h, this.level) + 0.12, A.pos.z - Math.cos(A.yaw) * (id ? 1.6 : 0.3) + (Math.random() - 0.5), 1, wet ? '#eafaff' : REGIONS[Math.max(0, A.region)].sand, id ? 1.3 : 0.75); }
   }
 
@@ -316,15 +317,8 @@ export class Game {
     for (const m of [this.pier, this.vane, this.finds, ...this.gears, ...this.ramps.map(r => r.obj)]) m.castShadow = f > 0;
     this.mg = {}; for (const t of this.list) if (t.obj) { this.mg[t.kind] ||= [M.machineGeo[t.kind](), M.machineMove[t.kind]?.()]; neu(t.obj.children[0], this.mg[t.kind][0]); if (t.mv) neu(t.mv, this.mg[t.kind][1]); if (t.zr) neu(t.zr, this.mg.zr ||= M.gearGeo()); }
   }
-  initAmbient() {
-    const mk = (g, n) => { const m = new THREE.InstancedMesh(g, clay(), n); m.frustumCulled = false; m.castShadow = true; scene.add(m); return m; };
-    this.gb = mk(M.gullGeo.body(), 9); this.gw = mk(M.gullGeo.wing(), 18); this.gulls = Array.from({ length: 9 }, (_, i) => ({ a: i * 0.7, r: 30 + (i * 7) % 26, h: 9 + (i * 5) % 6, s: 0.25 + (i % 4) * 0.05, ph: i * 1.3, sc: 0.85 + (i % 3) * 0.15 }));
-    this.cm = mk(M.crabGeo(), 26); this.crabs = Array.from({ length: 26 }, () => ({ x: 9999, z: 0, a: 0, t: 0, v: 0 }));
-  }
-  tickAmbient(dt) {
-    const T = this.time; this.gulls.forEach((g, i) => { const a = g.a + T * g.s, x = this.pos.x * 0.85 + Math.cos(a) * g.r + 6, z = this.pos.z * 0.85 + Math.sin(a) * g.r - 8, y = Math.max(height(x, z), this.level) + g.h + Math.sin(T * 0.6 + g.ph) * 1.2; _e.set(0, -a, -0.25); _q.setFromEuler(_e); _m.compose(_p.set(x, y, z), _q, _s.setScalar(g.sc)); this.gb.setMatrixAt(i, _m); const fl = Math.sin(T * 6 + g.ph) * (Math.sin(T * 0.5 + g.ph) > 0 ? 0.55 : 0.12) + 0.12; for (const s of [0, 1]) { const w = new THREE.Matrix4().makeRotationFromEuler(_e.set(0, s ? Math.PI : 0, fl)); this.gw.setMatrixAt(i * 2 + s, w.premultiply(_m)); } }); this.gb.instanceMatrix.needsUpdate = this.gw.instanceMatrix.needsUpdate = true;
-    this.crabs.forEach((c, i) => { const d = Math.hypot(c.x - this.pos.x, c.z - this.pos.z); if (d > 75) { const a = Math.random() * TAU, r = 25 + Math.random() * 45, x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r; if (height(x, z) > this.level + 0.1) { c.x = x; c.z = z; } } c.t -= dt; if (d < 5) { c.a = Math.atan2(c.z - this.pos.z, c.x - this.pos.x); c.v = 7; c.t = 0.6; } else if (c.t < 0) { c.t = 0.5 + Math.random() * 2.5; c.v = Math.random() < 0.5 ? 0 : 1.6; c.a = Math.random() * TAU; } const nx = c.x + Math.cos(c.a) * c.v * dt, nz = c.z + Math.sin(c.a) * c.v * dt; if (height(nx, nz) > this.level - 0.3) { c.x = nx; c.z = nz; } else c.a += 2; _q.setFromEuler(_e.set(0, -c.a, Math.sin(T * 26) * 0.09 * Math.min(1, c.v))); this.cm.setMatrixAt(i, _m.compose(_p.set(c.x, height(c.x, c.z), c.z), _q, _s.setScalar(0.9))); }); this.cm.instanceMatrix.needsUpdate = true;
-  }
+  initAmbient() { this.tiere = tiere(); }
+  tickAmbient(dt) { this.tiere(this, dt); }
   tickMoon() {
     let el = lerp(0.34, 0.27, this.moonT / 5), az = 0.16; const k = this.moonT / 5, d = 900, r = lerp(62, 200, ease(clamp(k, 0, 1))); const ti = this.mode === 'title', f = ti ? 145 / r : 1; if (ti) { el = 0.13; az = camera.aspect < 0.8 ? 0.3 : 0.2; } if (this.cine) { const q = this.cine, R = REGIONS[q.r], b = smooth(0, 1.4, q.t) * smooth(11, 9, q.t); az = lerp(az, Math.atan2(R.x - PLACES.turm.x, PLACES.turm.z - R.z) + 0.16, b); el = lerp(el, 0.07, b); } moon.position.set(camera.position.x + Math.sin(az) * Math.cos(el) * d, camera.position.y * 0.5 + 20 + Math.sin(el) * d, camera.position.z - Math.cos(az) * Math.cos(el) * d); moon.scale.setScalar(r * f); moon.ball.rotation.set(0.15, 2.4 + Math.sin(this.time * 0.05) * 0.15 + k, 0.1);
     const A = _n.set(PLACES.turm.x, this.topY + 2.8, PLACES.turm.z).clone(), Bq = moon.position.clone().add(v3(0, -r * f * 0.93, r * 0.2)), n = 40, pt = t => { const u = Math.pow(t, 2.2); return v3().lerpVectors(A, Bq, u).add(v3(0, -Math.sin(u * Math.PI) * 60 - Math.sin(Math.min(1, u * 8) * Math.PI) * 2 + Math.sin(this.time * 0.8 + t * 9) * 0.5 * t, 0)); };
