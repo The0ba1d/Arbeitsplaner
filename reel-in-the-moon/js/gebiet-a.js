@@ -59,6 +59,47 @@ const holzrechen = (f, q, x, z, ry, neig) => { // Rechen der Salzbauern
 };
 const eimer = (f, q, x, z, s, c, voll) => { const p = [x, 0, z]; f.dreh([[0.24, 0], [0.27, 0.1], [0.32, 0.36], [0.345, 0.4], [0.31, 0.39], [0.28, 0.24]].map(v => [v[0] * s, v[1] * s]), { nu: q ? 20 : 8, nv: q ? 7 : 4, p, k: K.lack, col: (u, v, P) => mal(hex(c), 0.75 + 0.35 * P[1] / s / 0.4) }); f.ball([x, 0.3 * s, z], [0.29 * s, 0.24 * s, 0.29 * s], { bis: 0.5, nu: q ? 16 : 7, nv: q ? 6 : 3, k: K.matt, r: (a, b, d) => 1 + 0.08 * n3(a * 4, b * 4, d * 4), col: () => voll }); if (q) f.rohr([[x - 0.33 * s, 0.38 * s, z], [x - 0.2 * s, 0.62 * s, z + 0.12 * s], [x + 0.2 * s, 0.62 * s, z + 0.12 * s], [x + 0.33 * s, 0.38 * s, z]], 0.018 * s, { seg: 10, rs: 5, k: K.metall, col: '#d8c39a' }); };
 
+// ---- Glut und Eis: gebrochene Flächen, Platten, Basaltpfeiler
+const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], kreuz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+// Ebenes Vieleck mit heller Kante, m liegt innen und gibt die Außenseite vor
+function facette(f, V, m, c, kante, o = {}) {
+  const n = V.length, M = [0, 1, 2].map(k => V.reduce((s, p) => s + p[k], 0) / n), N = norm([0, 1, 2].map(k => V.reduce((s, p, i) => s + kreuz(minus(p, M), minus(V[(i + 1) % n], M))[k], 0))), dr = N[0] * (M[0] - m[0]) + N[1] * (M[1] - m[1]) + N[2] * (M[2] - m[2]) < 0, b = f.n, d = o.rand ?? 0.12, I = V.map(p => p.map((v, k) => lerp(v, M[k], d)));
+  const setz = (p, c, g) => { f.P.push(...p); f.N.push(...(dr ? mal(N, -1) : N)); f.C.push(...c); f.L.push(g); f.S.push(o.k ?? K.lack); }, tri = (a, c, d) => dr ? f.I.push(b + a, b + d, b + c) : f.I.push(b + a, b + c, b + d), C = typeof c === 'function' ? c : () => c, g = o.glow || 0;
+  if (d) { for (const p of V) setz(p, kante, o.kglow ?? g); for (const p of I) setz(p, C(p), g); for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(i, j, n + j); tri(i, n + j, n + i); } for (let i = 1; i < n - 1; i++) tri(n, n + i, n + i + 1); } else { for (const p of V) setz(p, C(p), g); for (let i = 1; i < n - 1; i++) tri(0, i, i + 1); }
+  return f;
+}
+// Scherbe: flacher Splitter mit Bruchflächen, Fuß bei p, Spitze entlang der gedrehten Hochachse. c(i, Band) Farbe je Fläche
+function scherbe(f, p, rot, l, br, d, n, sd, c, kante, o = {}) {
+  _m.makeRotationFromEuler(_e.set(...rot)); const R = v => { _v.set(...v).applyMatrix4(_m); return [p[0] + _v.x, p[1] + _v.y, p[2] + _v.z]; }, z = rng(sd), W = Array.from({ length: n }, (_, i) => [(i + (z() - 0.5) * 0.55) / n * TAU, 0.85 + z() * 0.3, 0.52 + z() * 0.26]), ring = (h, k) => W.map(w => R([cos(w[0]) * br * w[1] * k, l * (h || w[2]), sin(w[0]) * d * w[1] * k])), A = ring(-0.08, 0.72), B = ring(0, 1), T = R([br * (z() - 0.5) * 0.9, l, 0]), m = R([0, l * 0.4, 0]);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; facette(f, [A[i], A[j], B[j], B[i]], m, c(i, 0), kante, o); facette(f, [B[i], B[j], T], m, c(i, 1), kante, { ...o, rand: o.rand === 0 ? 0 : 0.2 }); } return f;
+}
+// Zellen um Punkte [x, z] im Kreis R, spalt ist die Fuge dazwischen
+const zellen = (P, R, spalt = 0.1, n = 18) => P.map(p => { let V = Array.from({ length: n }, (_, i) => [cos(i / n * TAU) * R, sin(i / n * TAU) * R]); for (const q of P) { if (q === p) continue; const l = hypot(q[0] - p[0], q[1] - p[1]), a = (q[0] - p[0]) / l, b = (q[1] - p[1]) / l, d = (p[0] + q[0]) / 2 * a + (p[1] + q[1]) / 2 * b - spalt / 2, W = []; V.forEach((A, i) => { const B = V[(i + 1) % V.length], s = A[0] * a + A[1] * b - d, t = B[0] * a + B[1] * b - d; if (s <= 0) W.push(A); if ((s < 0) !== (t < 0)) W.push([lerp(A[0], B[0], s / (s - t)), lerp(A[1], B[1], s / (s - t))]); }); V = W; } return V; }).filter(V => V.length > 2);
+// Platte aus einem Vieleck, Oberseite bei y, d dick, neig kippt sie. col(t, P) mit t 0 Mitte bis 1 Rand
+function platte(f, V, y, d, col, o = {}) {
+  const n = V.length, m = [0, 1].map(k => V.reduce((s, p) => s + p[k], 0) / n), Q = o.q === 0 ? [[1, -d], [0.95, 0], [0, 0.02]] : [[0.96, -d], [1, -d * 0.35], [0.95, -0.01], [0.84, 0.02], [0, 0.03]], [kx, kz] = o.neig || [0, 0];
+  return f.flaeche(n, Q.length - 1, (u, v) => { const p = V[Math.round(u * n) % n], [k, h] = Q[Math.round(v * (Q.length - 1))], X = (p[0] - m[0]) * k, Z = (p[1] - m[1]) * k; return [m[0] + X, y + h + X * kx + Z * kz, m[1] + Z]; }, { zu: true, auf: o.auf ?? 0.2, k: o.k ?? K.stein, glow: o.glow, col: (u, v, P) => col(Q[Math.round(v * (Q.length - 1))][0], P, v) });
+}
+const streu = (r, n, R, ab) => { const P = []; for (let i = 0; i < n * 30 && P.length < n; i++) { const a = r() * TAU, d = R * sqrt(r()), p = [cos(a) * d, sin(a) * d]; if (P.every(q => hypot(q[0] - p[0], q[1] - p[1]) > ab)) P.push(p); } return P; };
+const LAVA = verlauf('#c92c10', '#ff5a18', '#ff962a', '#ffe28c'), BAS = verlauf('#2d2432', '#51424f', '#836d75', '#bda3a0', '#e6cbbd'), GLUT = [1, 0.33, 0.07];
+const warm = (c, y, h, k = 0.6) => mix(c, GLUT, k * smooth(h, -0.05 * h, y)); // Glut scheint von unten an den Stein
+// Sechskantpfeiler aus Basalt mit Querfugen. hohl: offene Pfeife mit Glut darin
+function prisma(f, q, x, z, R, y0, y1, o = {}) {
+  const s = o.s || 0, w = o.w ?? s * 2.3, r = rng(90 + (s * 13 | 0)), G = [], nu = q ? 12 : 6, h0 = max(y0, 0);
+  if (q) { G.push([y0, 1.03]); for (let y = h0 + 0.35 + r() * 0.6; y < y1 - 0.35; y += (o.fuge || 1.15) * (0.65 + r() * 0.7)) G.push([y - 0.045, 1], [y, 0.93], [y + 0.045, 1]); G.push([y1 - 0.13 * R, 1], [y1, 0.88]); if (o.hohl) G.push([y1 - 0.02, 0.66], [y1 - o.hohl, 0.6], [y1 - o.hohl, 0]); else G.push([y1 + 0.03 * R, 0.55], [y1 + 0.05 * R, 0]); } else G.push([y0, 1.02], [y1, 0.95], [y1 - (o.hohl ? 0.2 : 0), 0]);
+  const m = G.length - 1, innen = v => o.hohl && Math.round(v * m) > m - (q ? 3 : 1), fuge = v => q && G[Math.round(v * m)][1] === 0.93;
+  return f.flaeche(nu, m, (u, v) => { const g = G[Math.round(v * m)], i = Math.round(u * nu), e = (q ? i >> 1 : i) % 6, a = w + (q ? (i >> 1) + (i & 1 ? 0.12 : -0.12) : i) / 6 * TAU, k = R * g[1] * (1 + 0.09 * sin(e * 2.4 + s)), t = (g[0] - h0) / (y1 - h0); return [x + cos(a) * k + (o.nx || 0) * t * abs(t), g[0] + (o.schief || 0) * cos(a - s) * k * (g[0] > y1 - R ? 1 : 0), z + sin(a) * k + (o.nz || 0) * t * abs(t)]; },
+    { zu: true, k: o.k ?? K.stein, glow: (u, v, P) => innen(v) ? 0.95 : fuge(v) ? 0.75 * smooth(o.glut ?? 1.5, 0.2, P[1]) : 0.22 * smooth(0.7, 0, P[1]), col: (u, v, P, Nn) => { if (innen(v)) return LAVA(0.55 + 0.4 * v); const i = Math.floor(u * 5.99), t = clamp((P[1] - h0) / (y1 - h0), 0, 1); let c = BAS(0.2 + 0.24 * t + 0.16 * (0.5 + 0.5 * sin(i * 2.7 + s)) + 0.34 * max(0, Nn[1]) + 0.07 * n3(P[0] * 2, P[1] * 1.3, P[2] * 2)); if (v > 0.99 - 3 / m && !o.hohl) c = mix(c, [0.95, 0.76, 0.66], 0.25); return fuge(v) ? mix(mal(c, 0.55), LAVA(0.5), smooth((o.glut ?? 1.5) + 0.3, 0.2, P[1])) : q ? warm(c, P[1], 1.3) : mal(mix(c, [0.24, 0.17, 0.27], 0.45), 0.92); } });
+}
+// Schwarzer Raucher: knorriger Schlot mit glühender Öffnung und Schwefelkragen
+const schlot = (f, q, x, z, h, R, s, [nx, nz]) => { const ader = P => q ? smooth(0.1, 0.015, abs(n3(P[0] * 1.7 / R * 0.7 + s, P[1] * 0.62, P[2] * 1.7 / R * 0.7))) * smooth(0.72 * h, 0.4 * h, P[1]) : 0; return f.dreh([[1.75, -0.4], [1.3, 0.1 * h], [0.98, 0.3 * h], [0.86, 0.5 * h], [0.7, 0.72 * h], [0.8, 0.9 * h], [0.72, h], [0.5, 0.985 * h], [0.42, 0.93 * h], [0, 0.9 * h]].map(p => [p[0] * R, p[1]]), { nu: q ? 26 : 8, nv: q ? 27 : 9, k: K.stein,
+  form: (a, d, y, v) => { const t = max(0, y) / h, k = v > 0.73 ? 1 + 0.08 * sin(a * 5 + s) : 1 + 0.13 * sin(y * 5.2 / R * 0.6 + sin(a * 2 + s)) + 0.16 * noise(cos(a) * 2 + s, sin(a) * 2 + y * 0.8) + 0.09 * noise(cos(a) * 5 + s, sin(a) * 5 + y * 2); return [x + cos(a) * d * k + nx * t * t, y + (v > 0.6 && v < 0.8 ? 0.09 * R * sin(a * 3 + s) : 0), z + sin(a) * d * k + nz * t * t]; },
+  glow: (u, v, P) => v > 0.74 ? 1 : max(0.9 * ader(P), 0.2 * smooth(0.8, 0, P[1])), col: (u, v, P, Nn) => { if (v > 0.74) return LAVA(clamp(0.35 + (v - 0.74) * 3, 0, 1)); const t = P[1] / h, e = ader(P); let c = BAS(0.24 + 0.22 * t + 0.25 * Nn[1] + 0.16 * n3(P[0] * 2, P[1] * 2, P[2] * 2)); c = mix(c, [0.95, 0.62, 0.3], smooth(0.62, 0.95, t + 0.12 * n3(P[0] * 3, P[1] * 3, P[2] * 3)) * 0.75); return mix(warm(c, P[1], 1.2), LAVA(0.15 + 0.5 * e), e); } }); };
+// Röhrenwurm: helle Röhre, roter Federbusch
+const wurm = (f, q, x, z, a, h, w, s) => { const l = h * 0.22, e = [x + cos(a) * l, h, z + sin(a) * l]; f.rohr([[x, -0.05, z], [x + cos(a) * l * 0.3, h * 0.55, z + sin(a) * l * 0.3], e], t => w * (0.8 + 0.25 * t) * (q ? 1 + 0.07 * sin(t * 34) : 1), { seg: q ? 7 : 2, rs: q ? 6 : 4, offen: true, k: K.haut, col: (t, b, P) => warm(mix([0.72, 0.56, 0.52], [1, 0.93, 0.84], t), P[1], 0.35) });
+  f.flaeche(q ? 10 : 5, q ? 5 : 3, (u, v) => { const b = u * TAU, d = w * 2.3 * sin(PI * pow(v, 0.55) * 0.93 + 0.12) * (q ? 0.8 + 0.28 * cos(b * 5) : 1), y = h - w * 0.4 + v * w * 5.6; return [e[0] + cos(b) * d + cos(a) * v * v * w, y, e[2] + sin(b) * d + sin(a) * v * v * w]; }, { zu: true, k: K.haut, glow: 0.22, col: (u, v) => mix([0.72, 0.03, 0.09], [1, 0.36, 0.3], v * 0.9 + (q ? 0.18 * cos(u * TAU * 5) : 0)) }); };
+const flamme = (f, q, x, y, z, s, sd) => { for (const [k, c0, c1, dx] of [[1, [1, 0.26, 0.04], [1, 0.5, 0.1], 0], [0.62, [1, 0.62, 0.16], [1, 0.9, 0.5], 0.12]]) f.dreh([[0.02, 0], [0.42, 0.22], [0.46, 0.55], [0.26, 1.05], [0.1, 1.42], [0, 1.7]], { nu: q ? 12 : 6, nv: q ? 9 : 4, k: K.haut, glow: 1, form: (a, d, h) => [x + (cos(a + h * 1.4) * d * (1 + 0.18 * sin(a * 3 + sd)) + 0.12 * sin(h * 3.4 + sd)) * s * k, y + h * s * k, z + sin(a + h * 1.4) * d * s * k + dx * s], col: (u, v) => mix(c1, c0, v) }); };
+
 // ---- Waren, etwa eine Einheit groß, Fuß auf y = 0
 export const ITEM_A = {
   salzrose: () => { // Rosette aus dünnen Kristallblättern
@@ -78,8 +119,16 @@ export const ITEM_A = {
     for (const [a, l, w] of [[0.75, 0.5, 0.05], [1.05, 0.26, 0.03], [2.2, 0.42, 0.04]]) g.add(flaeche((u, v) => { const b = a + (u - 0.5) * w * 5 * sin(PI * (0.1 + v * 0.8)), x = -0.42 + v * l; return [x, 0.35 + sin(b) * 0.355, cos(b) * 0.355]; }, 2, 4, {}), '#ffffff', { k: K.lack, glow: 0.55 }); // Glanzlichter
     for (const x of [-0.42, 0.1]) g.add(latte([x, 0.03, -0.26], [x, 0.03, 0.26], 0.1, 0.09, { n: 1, k: 1 }), '#b97a48', { k: K.holz, top: '#e4ae74' }); return fertig(g, { stark: 0.4 });
   },
-  obsidian: () => N().add(kugel(0.45, 14, 9), '#3a3044', { p: [0, 0.4, 0], k: K.lack }).build({ zelle: 0.07 }),
-  opal: () => N().add(kugel(0.45, 14, 9), '#ff8a4a', { p: [0, 0.4, 0], k: K.lack }).build({ zelle: 0.07 }),
+  obsidian: () => { // schwarzviolette Glasscherben mit hellen Bruchkanten
+    const f = new Form(), c = sd => (i, b) => mix(hex(['#170d26', '#3a2168', '#22123c', '#6a45b4', '#1c1030', '#4a2c86'][(i * 5 + b * 2 + sd) % 6]), hex('#8f6be0'), b * 0.12), ka = hex('#c9a8ff');
+    for (const [p, w, l, br, d, n, sd] of [[[0, 0.05, 0], [0.12, 0.5, -0.16], 1.12, 0.32, 0.2, 7, 1], [[0.26, 0.04, 0.14], [0.35, 0.2, -0.62], 0.78, 0.23, 0.15, 6, 2], [[-0.28, 0.04, 0.06], [0.1, -0.5, 0.6], 0.72, 0.22, 0.14, 6, 3], [[0.05, 0.03, -0.24], [-0.6, 0.3, 0.15], 0.6, 0.2, 0.13, 5, 4], [[0.02, 0.02, 0.3], [0.85, 1.1, 0.1], 0.5, 0.17, 0.11, 5, 6]]) scherbe(f, p, w, l, br, d, n, sd, c(sd), ka, { k: K.lack, kglow: 0.32 });
+    return schattiert([[f, K.lack]], { zelle: 0.07, stark: 0.4 });
+  },
+  opal: () => { // schillernder Feueropal in einer aufgebrochenen Basaltschale
+    const f = new Form(), w = new Form(), bunt = ['#ff5a1e', '#ffb02e', '#2fe0c0', '#ff4f9a', '#ff7a1a', '#7dff8a', '#ff3d3d', '#58b8ff'].map(hex), r = rng(5), P = Array.from({ length: 34 }, () => norm([r() - 0.5, r() - 0.4, r() - 0.5]));
+    w.ball([0, 0.46, 0], [0.42, 0.4, 0.42], { nu: 24, nv: 15, k: K.glas, r: (x, y, z) => 1 + 0.02 * n3(x * 3, y * 3, z * 3), glow: 0.62, col: (u, v, p) => { const d = norm([p[0], p[1] - 0.46, p[2]]); let a = 9, b = 9, i = 0; P.forEach((e, k) => { const l = hypot(e[0] - d[0], e[1] - d[1], e[2] - d[2]); if (l < a) { b = a; a = l; i = k; } else if (l < b) b = l; }); return mix(mix([1, 0.42, 0.1], bunt[i % 8], 0.9), [1, 0.86, 0.6], smooth(0.09, 0, b - a) * 0.45); } });
+    for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.2, h = 0.34 + 0.16 * sin(i * 4.1); scherbe(f, [cos(a) * 0.3, 0, sin(a) * 0.3], [sin(a) * 0.42, 0, -cos(a) * 0.42], h + 0.12, 0.17, 0.13, 5, i + 20, (k, b) => BAS(0.12 + 0.13 * ((k + i) % 3) + b * 0.12), [0.95, 0.6, 0.42], { k: K.stein, rand: i % 2 ? 0.14 : 0 }); } return schattiert([[f, K.stein], [w, K.glas]], { zelle: 0.07, stark: 0.5 });
+  },
   eisblume: () => N().add(kugel(0.45, 14, 9), '#bfe6ff', { p: [0, 0.4, 0], k: K.lack }).build({ zelle: 0.07 }),
   schneekugel: () => N().add(kugel(0.45, 14, 9), '#e8f6ff', { p: [0, 0.4, 0], k: K.lack }).build({ zelle: 0.07 }),
 };
@@ -94,7 +143,13 @@ export const WAND_A = [
     if (q) { kante6(w, 1, r, 5, -1.1, 1.1, 3.75, 4.2, 0.2, 0.44); kante6(w, 1, r, 3, -1.1, 1.1, 1.7, 2.9, 0.62, 0.3); kante6(w, 1, r, 2, -1, 1, 0.1, 0.3, 1.25, 0.3); } else { kante6(w, 0, r, 3, -1.1, 1.1, 3.7, 4.1, 0.2, 0.5); kante6(w, 0, r, 2, -1.1, 1.1, 0.1, 0.4, 0.9, 0.4); }
     dazu(g, f, K.matt); dazu(g, w, K.glas); return g.build({ zelle: 0.24, stark: q ? 0.75 : 0.35 });
   },
-  () => N().add(kiste(2.3, 5.6, 0.8, 0.2), '#5a4a52', { p: [0, 1.6, 0], k: K.stein }).build({ zelle: 0.24 }),
+  () => { // Basaltpforte: gestaffelte Pfeiler, in den Fugen glimmt es
+    const q = detail() ? 1 : 0, f = new Form(), g = N(), k = new Form(), GL = { zwei: true, k: K.haut, glow: (u, v) => 0.95 * (1 - v) ** 1.6, col: (u, v) => mix(LAVA(0.72 - v * 0.9), BAS(0.12), v * v) };
+    if (q) { for (const [x, z, R, h, s] of [[-0.82, 0.12, 0.36, 4.5, 1], [-0.24, -0.08, 0.36, 5.0, 2], [0.32, 0.12, 0.35, 4.2, 3], [0.87, -0.06, 0.36, 4.75, 4]]) prisma(f, 1, x, z, R, -1.4, h, { s, w: 0.5 + s * 0.1, fuge: 1.7, schief: 0.12 }); for (const [x, z, R, h, s] of [[-0.55, 0.58, 0.33, 2.5, 5], [0.05, 0.62, 0.32, 1.4, 6], [0.62, 0.6, 0.33, 3.1, 7], [-0.5, -0.56, 0.33, 3.2, 8], [0.1, -0.6, 0.32, 1.9, 9], [0.62, -0.58, 0.33, 1.1, 10], [-1.05, 0.6, 0.28, 0.8, 11]]) prisma(f, 1, x, z, R, -0.6, h, { s, w: 0.5 + s * 0.13, fuge: 2.2, schief: 0.2 }); }
+    else for (const [x, z, R, h, s] of [[-0.72, 0.05, 0.47, 4.5, 1], [0.05, -0.1, 0.47, 5, 2], [0.78, 0.05, 0.47, 4.4, 3], [-0.2, 0.5, 0.4, 1.9, 5], [0.5, -0.5, 0.4, 2.1, 8]]) prisma(f, 0, x, z, R, -1.2, h, { s, w: 0.5 });
+    k.flaeche(1, 2, (u, v) => [(u - 0.5) * 2.2, v * 3.4 - 0.4, 0.26], GL); k.flaeche(1, 2, (u, v) => [(u - 0.5) * 2.2, v * 3.4 - 0.4, -0.26], GL); k.flaeche(1, 1, (u, v) => [(u - 0.5) * 2.2, v * 5.2 - 1.2, 0], { zwei: true, col: () => BAS(0.1) });
+    dazu(g, f, K.stein); dazu(g, k, K.haut); return g.build({ zelle: 0.24, stark: q ? 0.6 : 0.35 });
+  },
   () => N().add(kiste(2.3, 5.6, 0.8, 0.2), '#bfe0f4', { p: [0, 1.6, 0], k: K.stein }).build({ zelle: 0.24 }),
 ];
 
@@ -103,7 +158,7 @@ const PF = 6.95;
 export const TOR_A = [
   () => { // Salzwehr: die Kristallwand zerbröselt von der Mitte her
     const q = detail() ? 1 : 0, r = rng(611), g = N(), f = new Form(), w = new Form();
-    for (const s of [-1, 1]) { saeule(f, q, [s * (PF + 0.15), 0], 9.4, 0.66, [s * -0.1, 0], 3 + s, { seg: 46, rs: 24, hut: 1.5 }); saeule(f, q, [s * (PF + 0.9), 0.75], 5.2, 0.5, [s * 0.3, 0.2], 6 + s, {}); saeule(f, q, [s * (PF + 0.8), -0.85], 3.6, 0.48, [s * 0.2, -0.3], 9 + s, {}); becken(f, q, s * (PF + 0.55), 1.0, 1.7, 1.0, 1.0, 2 + s); becken(f, q, s * (PF + 0.75), 0.7, -1.9, 0.85, 0.7, 5 + s); kante6(w, q, r, q ? 7 : 3, s * PF - 0.4, s * PF + 1.6, 0.1, 0.5, 1.1, 0.4); }
+    for (const s of [-1, 1]) { saeule(f, q, [s * (PF + 0.15), 0], 9.4, 0.66, [s * -0.1, 0], 3 + s, { seg: 46, rs: 24, hut: 1.5 }); saeule(f, q, [s * (PF + 0.9), 0.75], 5.2, 0.5, [s * 0.3, 0.2], 6 + s, {}); saeule(f, q, [s * (PF + 0.8), -0.85], 3.6, 0.48, [s * 0.2, -0.3], 9 + s, {}); becken(f, q, s * (PF + 0.75), 1.0, 1.7, 1.0, 1.0, 2 + s); becken(f, q, s * (PF + 0.85), 0.7, -1.9, 0.85, 0.7, 5 + s); kante6(w, q, r, q ? 7 : 3, s * (PF - 0.1), s * (PF + 1.9), 0.1, 0.5, 1.1, 0.4); }
     const bg = kurve([[-PF, 8.6, 0], [-4.2, 10.4, 0.1], [0, 11.3, -0.1], [4.2, 10.5, 0.1], [PF, 8.6, 0]]);
     f.rohr([0, 0.25, 0.5, 0.75, 1].map(bg), (t, a) => (0.62 - 0.26 * sin(PI * t)) * (1 + 0.1 * sin(t * 44) + 0.1 * noise(t * 14, cos(a) * 1.5)), { seg: q ? 44 : 10, rs: q ? 16 : 7, k: K.stein, col: (t, a, P, Nn) => mix(baender(P[1], 0.4 * noise(P[0], 2)), [1, 0.98, 0.95], smooth(-0.1, 0.6, Nn[1])) });
     for (let i = 0; i < (q ? 21 : 9); i++) { const p = bg(0.08 + 0.84 * (i + 0.5) / (q ? 21 : 9)); zapfen(w, q, [p[0], p[1] - 0.25, p[2] + (r() - 0.5) * 0.3], 0.5 + r() * 1.1, 0.14 + r() * 0.1, (t, P) => mix(ROSA(0.5 + t * 0.4), [1, 1, 1], t * 0.6)); }
@@ -118,9 +173,28 @@ export const TOR_A = [
     for (let i = 0; i < 3; i++) lose.push([i ? null : S, (m, k) => { const t = clamp((k - 0.1 - [0.14, 0, 0.17][i]) / 0.62, 0, 1), s = 0.35 + 1.15 * sqrt(t); m.visible = t > 0 && t < 1; m.scale.setScalar(max(0.01, s * (1 - smooth(0.7, 1, t)))); m.position.set((i - 1) * 4.1, 0.2 + 5.2 * t - 7.4 * t * t, 0.3 * i); m.rotation.y = t * 1.4 + i; }]);
     return { fest: g.build({ zelle: 0.3, stark: 0.75 }), lose };
   },
-  () => { const g = N(); for (const s of [-1, 1]) g.add(kiste(1.4, 9, 1.4, 0.2), '#5a4a52', { p: [s * 6.95, 3.3, 0], k: K.stein }); return { fest: g.build({ zelle: 0.3 }), lose: [[N().add(kiste(12.4, 5.6, 0.5, 0.1), '#5a4a52', { p: [0, 2.2, 0], k: K.stein }).build({ zelle: 0.3 }), (m, k) => { m.position.y = -7 * ease(k); }]] }; },
+  () => { // Basaltpforte: Orgelpfeifen spielen kurz an und sinken dann von der Mitte her in den Boden
+    const q = detail() ? 1 : 0, f = new Form(), m = new Form(), H = 9.4;
+    for (const s of [-1, 1]) {
+      for (const [x, z, R, h, i] of [[0.05, 0, 0.72, 8.6, 1], [0.95, 0.5, 0.6, 7.2, 2], [0.9, -0.62, 0.6, 6.4, 3], [0.2, 1.05, 0.5, 4.6, 4], [0.15, -1.1, 0.5, 5.3, 5], [1.1, 1.4, 0.48, 2.7, 6], [1.0, -1.5, 0.46, 3.4, 7], [0.35, 1.8, 0.42, 1.5, 8], [0.4, -1.85, 0.4, 1.1, 9]]) prisma(f, q, s * (PF + x), z, R, -1.2, h, { s: i + (s > 0 ? 20 : 0), w: 0.52, fuge: 1.4, schief: 0.14, glut: 2.4 });
+      const X = s * (PF + 0.05), Y = 8.7; m.dreh([[0.16, 0], [0.24, 0.12], [0.2, 0.24], [0.62, 0.5], [0.86, 0.86], [0.92, 0.94], [0.8, 0.92], [0.5, 0.66], [0, 0.62]], { nu: q ? 26 : 10, nv: q ? 16 : 7, p: [X, Y, 0], k: K.metall, col: (u, v, P) => mix(hex('#6b4a3c'), hex('#e0a25c'), 0.3 + 0.5 * v + 0.15 * sin(u * TAU * 8)) }); if (q) for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 0.45 * sqrt(i / 9); m.ball([X + cos(a) * d, Y + 0.76, sin(a) * d], 0.17, { nu: 7, nv: 5, k: K.stein, glow: i % 2 ? 0.8 : 0.1, col: () => i % 2 ? LAVA(0.4) : BAS(0.2) }); }
+      flamme(m, q, X, Y + 0.72, 0, 0.95, s); flamme(m, q, X - 0.36, Y + 0.7, 0.1, 0.55, s + 2); flamme(m, q, X + 0.34, Y + 0.7, -0.06, 0.62, s + 4);
+    }
+    // Pfeife mit glühendem Mund, oben offen
+    const w = N(), pf = new Form(); pf.setze(prisma(new Form(), q, 0, 0, 0.6, -0.4, H - 1, { s: 3, w: 0, fuge: 2.3, hohl: 0.5, glut: 0 }), [0, 1 - H, 0]); for (const s of [-1, 1]) for (const y of [-2.3]) pf.flaeche(q ? 10 : 6, 3, (u, v) => { const a = u * TAU, k = [1.35, 1, 0.9, 0][Math.round(v * 3)], R = 0.52; return [cos(a) * 0.2 * k, y + sin(a) * 0.5 * k - 0.12 * abs(cos(a)) * k, s * (R + [0, 0.17, 0.11, 0.1][Math.round(v * 3)])]; }, { zu: true, auf: 0, k: K.haut, glow: (u, v) => v > 0.6 ? 1 : 0, col: (u, v) => v > 0.6 ? LAVA(0.55 + 0.3 * v) : BAS(0.62) }); dazu(w, pf, K.stein); const G = w.build({ zelle: 0.3, stark: 0.4, boden: -99 });
+    const wand = new Form(); for (const z of [-0.42, 0.42]) wand.flaeche(q ? 12 : 4, 3, (u, v) => [(u - 0.5) * 11.8, lerp(-0.6, 3.6 + 0.4 * sin(u * 40), v), z * 0.3], { zwei: true, k: K.haut, glow: 1, col: (u, v) => LAVA(0.9 - 0.75 * v) }); const L = wand.build();
+    const fu = new Form(), r = rng(7); for (let i = 0; i < (q ? 60 : 24); i++) { const s = 0.05 + r() * 0.09; fu.ball([(r() - 0.5) * 11.6, r() * 5, (r() - 0.5) * 2.4], [s, s * 1.7, s], { nu: 5, nv: 4, k: K.haut, glow: 1, col: () => LAVA(0.45 + r() * 0.5) }); } const F0 = fu.build();
+    const n = 13, lose = []; for (let i = 0; i < n; i++) { const e = i - (n - 1) / 2, x = e * 0.975, h = 4.9 + 1.9 * pow(abs(e) / 6, 1.4) + (i % 2 ? 0.55 : 0) + 1.1 * exp(-e * e * 0.5), an = 0.3 + abs(e) * 0.052 + (e > 0 ? 0.02 : 0);
+      lose.push([i ? null : G, (m, k) => { const t = clamp((k - an) / 0.34, 0, 1), sp = k > 0 && k < 0.34 ? 0.55 * max(0, sin(k * 46 - i * 0.95)) * smooth(0, 0.05, k) : 0, z = t > 0 && t < 1 ? 0.03 * sin(k * 260 + i) : 0; m.visible = t < 1; m.scale.set(i % 2 ? 1 : -1, 1, i % 2 ? 1 : -1); m.rotation.y = 0; m.position.set(x + z, h + sp - (h + 0.9) * t * t * (1.6 - 0.6 * t), i % 2 ? 0.13 : -0.13); }]); }
+    lose.push([L, (m, k) => { const t = clamp((k - 0.5) / 0.42, 0, 1); m.visible = t < 1; m.position.y = -4.6 * t * t; }]); for (let i = 0; i < 2; i++) lose.push([i ? null : F0, (m, k) => { const t = clamp((k - 0.26 - i * 0.2) / 0.52, 0, 1); m.visible = t > 0 && t < 1; m.position.set(i * 0.7, -4.5 + 11 * t, 0); m.scale.set(1, 1, 1 + t * 1.5); m.rotation.y = i * PI + 0.15 * t; }]);
+    const g = N(); dazu(g, f, K.stein); dazu(g, m, K.metall); return { fest: g.build({ zelle: 0.3, stark: 0.6 }), lose };
+  },
   () => { const g = N(); for (const s of [-1, 1]) g.add(kiste(1.4, 9, 1.4, 0.2), '#bfe0f4', { p: [s * 6.95, 3.3, 0], k: K.stein }); return { fest: g.build({ zelle: 0.3 }), lose: [[N().add(kiste(12.4, 5.6, 0.5, 0.1), '#bfe0f4', { p: [0, 2.2, 0], k: K.stein }).build({ zelle: 0.3 }), (m, k) => { m.position.y = -7 * ease(k); }]] }; },
 ];
+
+// Dampf: rundliche Wölkchen, werden nach oben größer und lockerer, unten von der Glut gefärbt
+const dampf = (f, q, [x, y, z], h, s, n, [dx, dz], sd = 0) => { for (let i = 0; i < n; i++) { const t = i / (n - 1), R = s * (0.5 + 1.15 * sin(PI * (0.1 + 0.62 * t))) * (t > 0.95 ? 0.6 : 1), c = [x + dx * h * 0.2 * t * t + s * 0.9 * sin(i * 2.1 + sd) * (0.3 + t), y + h * pow(t, 0.9), z + dz * h * 0.2 * t + s * 0.7 * cos(i * 1.7 + sd) * t];
+  for (const [a, b, e, k] of [[0, 0, 0, 1], [0.8, 0.12, 0.1, 0.66], [-0.75, -0.1, -0.25, 0.7], [0.1, 0.45, 0.45, 0.62]]) { if (!q && k === 0.62) continue; f.ball([c[0] + a * R, c[1] + b * R, c[2] + e * R], [R * k, R * k * 0.82, R * k], { nu: q ? 14 : 7, nv: q ? 9 : 4, auf: 0.15, k: K.matt, glow: 0.16 + 0.22 * (1 - t), col: (u, v) => mix(mix([1, 0.5, 0.24], [1, 0.87, 0.78], min(1, t * 1.6)), [1, 0.98, 0.95], (1 - v) * (0.25 + 0.5 * t)) }); } } };
 
 // ---- Dekoration: name(q) mit q 1 fein, 0 grob
 export const DECO_A = {
@@ -184,14 +258,71 @@ export const DECO_A = {
     const f = new Form(), r = rng(655), c = verlauf('#7d8a5e', '#b9b978', '#efd7a4'), p = verlauf('#d9608f', '#ff9dbb', '#ffe0e4'); for (let i = 0; i < (q ? 12 : 8); i++) { const a = r() * TAU, h = 0.35 + r() * 0.4; halm(f, cos(a) * 0.1 * r(), sin(a) * 0.1 * r(), a, h, 0.5 + r() * 0.6, q ? 0.03 : 0.04, q ? 3 : 2, v => erd(c(v), v * h, 0.2)); }
     for (let i = 0; i < 6; i++) { const a = i * 1.05 + r() * 0.5, h = 0.62 + r() * 0.42, l = 0.12 + r() * 0.24, P = [[0, 0, 0], [cos(a) * l * 0.3, h * 0.6, sin(a) * l * 0.3], [cos(a) * l, h, sin(a) * l], [cos(a) * l * 1.9, h * 1.16, sin(a) * l * 1.9]]; f.rohr(P, (t, b) => t < 0.52 ? 0.009 : 0.055 * pow(sin(PI * clamp((t - 0.5) / 0.52, 0.02, 1)), 0.7) * (1 + 0.3 * sin(t * 90 + b * 2)), { seg: q ? 9 : 5, rs: q ? 4 : 3, offen: true, k: K.blatt, col: (t, b, B) => t < 0.5 ? c(0.3 + t) : p((t - 0.5) * 2) }); } return f.build();
   },
-  lavasee(q = 1) { return N().add(kugel(5, 20, 12), '#5a4a52', { k: K.stein }).build({ zelle: 0.6 }); },
+  // Lavasee im Krater: treibende Krustenplatten, Steinkranz, Blasen, darüber steigen Dampfwölkchen auf
+  lavasee(q = 1) {
+    const f = new Form(), w = new Form(), d = new Form(), r = rng(701), rand = a => 1 + 0.05 * sin(a * 3 + 1) + 0.035 * sin(a * 7);
+    w.flaeche(q ? 64 : 20, q ? 14 : 4, (u, v) => { const a = u * TAU, R = 5.75 * rand(a) * v; return [cos(a) * R, 0.2 + 0.05 * noise(cos(a) * R, sin(a) * R), sin(a) * R]; }, { zu: true, auf: 0.8, k: K.haut, glow: 1, col: (u, v, P) => LAVA(clamp(0.92 - 0.55 * v * v + 0.4 * noise(P[0] * 0.8, P[2] * 0.8), 0, 1)) });
+    for (const V of zellen(streu(r, q ? 34 : 16, 5.3, q ? 1.15 : 1.7), 5.5, 0.34, q ? 26 : 12)) { const m = [0, 1].map(k => V.reduce((s, p) => s + p[k], 0) / V.length), di = hypot(...m); if (di < 1.5 || r() < 0.12) continue; const n = q ? V.length * 2 : V.length, V2 = q ? Array.from({ length: n }, (_, i) => { const A = V[i >> 1], B = V[((i >> 1) + 1) % V.length], t = i & 1 ? 0.5 : 0.1, k = 0.94 + 0.05 * noise(A[0] * 3 + i, B[1] * 3); return [m[0] + (lerp(A[0], B[0], t) - m[0]) * k, m[1] + (lerp(A[1], B[1], t) - m[1]) * k]; }) : V;
+      platte(f, V2, 0.36 + r() * 0.05, 0.22, (t, P) => t > 0.97 ? LAVA(0.35) : t > 0.9 ? mix(BAS(0.3), GLUT, 0.45) : BAS(clamp(0.24 + 0.2 * (1 - t) + 0.3 * n3(P[0] * 1.6, 0, P[2] * 1.6) + 0.1 * r(), 0, 1)), { q, neig: [(r() - 0.5) * 0.08, (r() - 0.5) * 0.08], glow: (u, v) => v < 0.3 ? 0.8 : 0 }); }
+    for (const [x, z, R] of [[0.2, 0.3, 0.75], [-0.9, -0.6, 0.42], [1.0, -0.75, 0.34], [-0.3, 1.2, 0.3], [2.6, 1.9, 0.3], [-2.8, 1.4, 0.34]]) w.ball([x, 0.18, z], [R, R * 0.8, R], { bis: 0.55, nu: q ? 20 : 8, nv: q ? 8 : 3, k: K.haut, glow: 1, col: (u, v) => LAVA(0.98 - 0.6 * v) });
+    for (let i = 0; i < (q ? 30 : 15); i++) { const a = i / (q ? 30 : 15) * TAU, k = 0.62 + r() * 0.5, R = 6.25 + r() * 0.5; fels(f, 710 + i, [cos(a) * R, 0.12, sin(a) * R], [0.72 * k, 0.6 * k, 0.66 * k], 0, { gu: q ? 15 : 6, gv: q ? 9 : 4, tief: '#4a3a46', mitte: '#7d676d', licht: '#c9ab9f', kante: '#ffcfa4', glow: (u, v, P) => hypot(P[0], P[2]) < R - 0.15 ? 0.3 : 0 }); }
+    for (const [a, n] of [[0.7, 7], [2.75, 9], [4.6, 6], [5.6, 4]]) for (let i = 0; i < n; i++) { const b = a + (i - n / 2) * 0.105 + r() * 0.03, R = 7.3 + (i % 3) * 0.55, h = 1.3 + 4.4 * exp(-((i - n * 0.45) ** 2) * 0.13) * (0.7 + r() * 0.4); prisma(f, q, cos(b) * R, sin(b) * R, 0.52, -1, h, { s: i + a * 7, schief: 0.2, glut: 2, nx: cos(b) * 0.3, nz: sin(b) * 0.3 }); }
+    for (const a of [1.7, 3.7, 5.15]) for (let i = 0; i < (q ? 7 : 4); i++) { const b = a + (r() - 0.5) * 0.3, R = 7.2 + r() * 1; wurm(f, q, cos(b) * R, sin(b) * R, r() * TAU, 0.6 + r() * 0.9, 0.09, i); }
+    // Dampfwölkchen wie über einer Teetasse, dazu Funken
+    dampf(d, q, [0.4, 4.6, 0], 14.5, 1.0, 9, [0.9, 0.35]);
+    for (let i = 0; i < (q ? 70 : 24); i++) { const t = r(), a = r() * TAU, R = 0.6 + 3.6 * r() * (0.4 + t), s = 0.06 + r() * 0.09; w.ball([cos(a) * R, 1 + t * 12, sin(a) * R], [s, s * 1.5, s], { nu: 5, nv: 4, k: K.haut, glow: 1, col: () => LAVA(0.9 - 0.6 * t) }); }
+    return schattiert([[f, K.stein], [w, K.haut], [d, K.matt]], { zelle: 0.4, weit: 2.4, stark: 0.55 });
+  },
+  // Schwarze Raucher, unten Röhrenwürmer
+  glutschlot(q = 1) {
+    const f = new Form(), r = rng(721); schlot(f, q, 0, 0, 5.4, 0.8, 1, [0.35, 0.15]); schlot(f, q, 1.15, 0.45, 3.3, 0.56, 4, [0.45, 0.2]); schlot(f, q, -0.9, 0.7, 2.2, 0.5, 7, [-0.3, 0.25]);
+    for (let i = 0; i < (q ? 11 : 4); i++) { const a = 0.4 + i * 0.52, R = 1.35 + r() * 0.5; wurm(f, q, 0.1 + cos(a) * R * 1.15, 0.35 + sin(a) * R, a, 0.45 + r() * 0.65, 0.075, i); }
+    for (let i = 0; i < (q ? 5 : 2); i++) { const a = 3.4 + i * 0.7; fels(f, 730 + i, [cos(a) * 1.35, 0.05, sin(a) * 1.2], [0.45, 0.32, 0.4], 0, { gu: q ? 13 : 6, gv: q ? 8 : 4, tief: '#4a3a46', mitte: '#7d676d', licht: '#c9ab9f', kante: '#ffcfa4' }); } return f.build();
+  },
+  // Pfeilergruppe, gestaffelt wie eine Orgel
+  glutbasalt(q = 1) {
+    const f = new Form(); for (const [x, z, R, h, i] of [[0, 0, 0.6, 4.6, 1], [1.0, 0.1, 0.56, 3.6, 2], [-0.98, 0.12, 0.56, 3.9, 3], [0.5, -0.88, 0.56, 5.3, 4], [-0.52, -0.86, 0.56, 4.3, 5], [0.48, 0.92, 0.54, 2.5, 6], [-0.5, 0.95, 0.54, 1.8, 7], [1.5, 0.98, 0.5, 1.3, 8], [-1.5, 0.95, 0.46, 0.8, 9], [1.55, -0.75, 0.52, 2.6, 10], [-1.55, -0.7, 0.5, 2.2, 11], [0.2, 1.8, 0.46, 0.6, 12]]) prisma(f, q, x, z, R, -0.5, h, { s: i, w: 0.52, fuge: 1.3, schief: 0.18, nx: x * 0.18, nz: z * 0.18 }); return f.build();
+  },
+  // Brocken mit glimmenden Rissen
+  glutstein(q = 1) {
+    const f = new Form(), eins = (p, s, sd) => { const k = P => q ? smooth(0.085, 0.015, abs(n3(P[0] * 1.3 / s[0] + sd, P[1] * 1.3 / s[1], P[2] * 1.3 / s[2]))) : 0; f.ball(p, s, { bis: 0.8, nu: q ? 30 : 9, nv: q ? 19 : 5, k: K.stein, r: (x, y, z) => 1 + 0.17 * n3(x * 1.7 + sd, y * 1.7, z * 1.7) + 0.05 * n3(x * 5, y * 5 + sd, z * 5) - (q ? 0.05 * smooth(0.09, 0, abs(n3(x * 1.3 + sd, y * 1.3, z * 1.3))) : 0), glow: (u, v, P) => max(k(P), 0.2 * smooth(0.5, 0, P[1])), col: (u, v, P, Nn) => mix(warm(BAS(0.33 + 0.33 * Nn[1] + 0.14 * n3(P[0] * 2, P[1] * 2, P[2] * 2)), P[1], 0.8), LAVA(0.15 + 0.55 * k(P)), k(P)) }); };
+    eins([0, 0.35, 0], [1.15, 0.95, 1.0], 2); eins([1.05, 0.12, 0.65], [0.55, 0.45, 0.5], 5); eins([-0.95, 0.1, 0.75], [0.42, 0.36, 0.4], 9); return f.build();
+  },
+  // Kissenlava: übereinander gequollene Wülste
+  glutkissen(q = 1) {
+    const f = new Form(), r = rng(741); for (let i = 0; i < 9; i++) { const a = i * 2.4, R = i ? 0.45 + 0.42 * sqrt(i) : 0, y = 0.75 - R * 0.42, s = 0.72 - i * 0.025, dr = r() * 3; f.ball([cos(a) * R, y, sin(a) * R], [s * 1.15, s * 0.62, s], { nu: q ? 20 : 8, nv: q ? 12 : 4, k: K.stein, r: (x, y, z) => 1 + 0.1 * sin(x * 4 + z * 3 + dr) * (1 - y * y) + (q ? 0.03 * sin((x * cos(dr) + z * sin(dr)) * 26) : 0), glow: (u, v, P) => v > 0.62 ? 0.55 : 0, col: (u, v, P, Nn) => { const c = BAS(0.3 + 0.34 * Nn[1] + 0.1 * sin((P[0] * cos(dr) + P[2] * sin(dr)) * 16)); return mix(c, LAVA(0.35), smooth(0.5, 0.75, v) * 0.85); } }); } return f.build();
+  },
+  // Teekessel über der Glut, die Tasse steht bereit
+  glutkessel(q = 1) {
+    const f = new Form(), rot = hex('#d8433a'), cr = [1, 0.93, 0.84]; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; fels(f, 750 + i, [cos(a) * 0.72, 0.05, sin(a) * 0.72], [0.26, 0.2, 0.22], 0, { gu: q ? 10 : 6, gv: q ? 7 : 3, tief: '#4a3a46', mitte: '#7d676d', licht: '#c9ab9f', kante: '#ffcfa4' }); }
+    f.ball([0, 0, 0], [0.6, 0.16, 0.6], { bis: 0.5, nu: q ? 16 : 8, nv: 4, k: K.haut, glow: 1, r: (x, y, z) => 1 + 0.2 * n3(x * 5, y, z * 5), col: (u, v) => LAVA(0.85 - 0.6 * v) }); for (const [x, z, s] of [[0, 0, 0.42], [0.26, 0.12, 0.28], [-0.24, 0.1, 0.32]]) flamme(f, q, x, 0.08, z, s, x * 9);
+    for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.5; f.rohr([[cos(a) * 0.95, 0, sin(a) * 0.95], [cos(a) * 0.55, 1.05, sin(a) * 0.55], [cos(a) * 0.5, 1.12, sin(a) * 0.5]], 0.045, { seg: 4, rs: q ? 7 : 4, k: K.metall, col: '#5a4650' }); } f.dreh([[0.5, 1.08], [0.58, 1.08], [0.58, 1.14], [0.5, 1.14], [0.5, 1.08]], { hart: true, nu: q ? 24 : 8, k: K.metall, col: () => hex('#6e5560') });
+    f.dreh([[0, 1.14], [0.5, 1.14], [0.68, 1.3], [0.66, 1.6], [0.46, 1.86], [0.34, 1.92], [0.32, 1.95], [0.24, 2.03], [0, 2.08]], { nu: q ? 30 : 10, nv: q ? 18 : 7, k: K.lack, col: (u, v, P) => P[1] < 1.2 ? BAS(0.2) : P[1] > 1.9 ? mix(cr, rot, 0.15) : abs(P[1] - 1.55) < 0.045 ? cr : mal(rot, 0.72 + 0.4 * (P[1] - 1.1)) }); f.ball([0, 2.13, 0], 0.085, { k: K.lack, col: '#f2b33d' });
+    f.rohr([[0.52, 1.34, 0], [0.84, 1.42, 0], [0.92, 1.68, 0], [1.1, 1.8, 0]], t => 0.13 - 0.07 * t, { seg: q ? 10 : 4, rs: q ? 9 : 5, k: K.lack, col: rot }); f.rohr([[-0.42, 1.82, 0], [-0.4, 2.36, 0], [0, 2.6, 0], [0.4, 2.36, 0], [0.42, 1.82, 0]], t => 0.03 + 0.035 * smooth(0.25, 0.05, abs(t - 0.5)), { seg: q ? 16 : 6, rs: q ? 7 : 4, k: K.holz, col: t => abs(t - 0.5) < 0.2 ? hex('#a8683e') : hex('#5a4650') });
+    dampf(f, q, [1.2, 1.98, 0], 0.9, 0.12, 4, [0.6, 0]); prisma(f, q, 1.65, 0.85, 0.52, -0.4, 0.62, { s: 4 }); prisma(f, q, 1.25, 1.75, 0.42, -0.4, 0.4, { s: 6 }); f.ball([1.25, 0.46, 1.75], [0.42, 0.12, 0.4], { nu: q ? 16 : 7, nv: q ? 8 : 4, k: K.stoff, col: (u, v) => mix(hex('#f0a45c'), hex('#ffd9a0'), 0.5 + 0.5 * sin(u * TAU * 6)) });
+    const T = [1.62, 0.66, 0.82]; f.dreh([[0, 0], [0.16, 0.0], [0.31, 0.05], [0.3, 0.07], [0.15, 0.03], [0, 0.03]], { nu: q ? 20 : 8, nv: q ? 8 : 5, p: T, k: K.lack, col: (u, v) => v > 0.4 && v < 0.65 ? hex('#f2b33d') : cr }); f.dreh([[0.09, 0.03], [0.17, 0.1], [0.21, 0.24], [0.215, 0.28], [0.19, 0.27], [0.16, 0.2], [0, 0.2]], { nu: q ? 20 : 8, nv: q ? 12 : 6, p: T, k: K.lack, glow: (u, v) => v > 0.84 ? 0.3 : 0, col: (u, v, P) => v > 0.84 ? hex('#c46a26') : abs(P[1] - T[1] - 0.18) < 0.025 && v < 0.5 ? rot : cr }); f.rohr([[T[0] + 0.19, T[1] + 0.23, T[2]], [T[0] + 0.33, T[1] + 0.2, T[2]], [T[0] + 0.3, T[1] + 0.09, T[2]], [T[0] + 0.15, T[1] + 0.09, T[2]]], 0.022, { seg: q ? 9 : 4, rs: 5, k: K.lack, col: () => cr }); dampf(f, q, [T[0], T[1] + 0.4, T[2]], 0.42, 0.07, 3, [0.3, 0.2], 2); return f.build();
+  },
+  // ---- lose
+  glutpfuetze(q = 1) { // kleine Lavalache mit Krustenschollen
+    const f = new Form(), r = rng(761), rand = a => 1 + 0.14 * sin(a * 2 + 2) + 0.09 * sin(a * 3) + 0.04 * sin(a * 8); f.flaeche(q ? 34 : 14, 3, (u, v) => { const a = u * TAU, [k, y] = [[1.35, -0.14], [1.14, 0.09], [0.98, 0.1], [0.9, 0]][Math.round(v * 3)], R = rand(a) * k * (1 + 0.04 * sin(a * 13)); return [cos(a) * R * 1.3, y, sin(a) * R]; }, { zu: true, k: K.stein, glow: (u, v) => v > 0.9 ? 0.6 : 0, col: (u, v, P) => v > 0.9 ? GLUT : BAS(0.3 + 0.25 * v + 0.12 * sin(u * 50)) });
+    f.flaeche(q ? 28 : 12, q ? 4 : 2, (u, v) => { const a = u * TAU, R = 0.96 * rand(a) * v; return [cos(a) * R * 1.3, 0.025, sin(a) * R]; }, { zu: true, auf: 1, k: K.haut, glow: 1, col: (u, v, P) => LAVA(clamp(0.85 - 0.6 * v * v + 0.3 * noise(P[0] * 2, P[2] * 2), 0, 1)) }); for (const V of zellen(streu(r, q ? 9 : 5, 0.85, 0.5), 0.86, 0.13, 10)) if (r() < 0.8) platte(f, V.map(p => [p[0] * 1.25, p[1]]), 0.075, 0.06, (t, P) => t > 0.97 ? LAVA(0.3) : BAS(0.28 + 0.3 * r() * (1 - t)), { q, glow: (u, v) => v < 0.3 ? 0.6 : 0 }); return f.build();
+  },
+  glutwurm(q = 1) { const f = new Form(), r = rng(771); for (let i = 0; i < (q ? 8 : 5); i++) { const a = i * 2.4, R = 0.1 + 0.11 * sqrt(i); wurm(f, q && i < 5, cos(a) * R, sin(a) * R, a + r() - 0.5, 0.28 + r() * 0.5, 0.05, i); } return f.build(); },
+  glutfarn(q = 1) { // Feuerfarn: gezackte Wedel, die Spitzen glimmen
+    const f = new Form(), r = rng(773), c = verlauf('#5a1f35', '#a8303a', '#ee5a2a', '#ffb04a', '#ffe59a'); for (let i = 0; i < (q ? 8 : 6); i++) { const a = i / (q ? 8 : 6) * TAU + r() * 0.5, h = 0.55 + r() * 0.45, ne = 0.55 + r() * 0.5, dx = cos(a), dz = sin(a), sg = q ? 13 : 4; f.flaeche(2, sg, (u, v) => { const j = Math.round(v * sg), b = (u - 0.5) * 2, w = 0.17 * h * pow(sin(PI * min(0.97, v * 0.86 + 0.12)), 0.8) * (q ? (j % 2 ? 1.25 : 0.55) : 1), l = ne * h * (v * v * 0.8 + v * 0.2), y = h * (v - 0.4 * ne * v * v * v), z = j % 2 ? 0.05 * h * abs(b) : 0; return [dx * (l + z) - dz * b * w, y - abs(b) * w * 0.3, dz * (l + z) + dx * b * w]; }, { zwei: true, auf: 0.5, k: K.blatt, glow: (u, v) => 0.06 + 0.4 * v * v, col: (u, v, P) => c(v * 0.8 + abs(u - 0.5) * 0.3) }); } return f.build();
+  },
+  glutschwefel(q = 1) { // Schwefelkristalle, sonnengelb
+    const f = new Form(), r = rng(775), c = verlauf('#d9822a', '#ffc53a', '#fff09a'); for (let i = 0; i < (q ? 11 : 6); i++) { const a = i * 2.4, R = 0.09 * sqrt(i); f.nadel([cos(a) * R, 0, sin(a) * R], [cos(a) * R * 2.6, 0.7, sin(a) * R * 2.6], 0.2 + r() * 0.34 * (1 - i / 14), 0.05 + r() * 0.05, 5, c, 0.1, 0.22); } f.ball([0, 0, 0], [0.42, 0.09, 0.38], { bis: 0.55, nu: q ? 12 : 6, nv: 3, k: K.stein, r: (x, y, z) => 1 + 0.25 * n3(x * 4, y, z * 4), col: () => hex('#c98f4e') }); return f.build();
+  },
+  glutsplitter(q = 1) { const f = new Form(), r = rng(777); for (let i = 0; i < (q ? 6 : 4); i++) { const a = i * 2.4, R = 0.13 * sqrt(i) * 1.4; scherbe(f, [cos(a) * R, -0.02, sin(a) * R], [(r() - 0.5) * 1.4, r() * 3, (r() - 0.5) * 1.4], 0.18 + r() * 0.28, 0.09, 0.05, 4, 40 + i, (k, b) => mix(hex('#2c1c48'), hex('#6d50ac'), (k % 3) * 0.4), hex('#b79af0'), { k: K.lack, rand: q && i < 3 ? 0.14 : 0 }); } return f.build(); },
+  glutfunken(q = 1) { const f = new Form(), r = rng(779); for (let i = 0; i < (q ? 9 : 6); i++) { const a = r() * TAU, d = r() * 1.3, s = 0.022 + r() * 0.03; f.ball([cos(a) * d, 0.5 + r() * 2.8, sin(a) * d], [s, s * 1.5, s], { nu: 5, nv: 4, k: K.haut, glow: 1, col: () => LAVA(0.45 + 0.5 * r()) }); } return f.build(); },
   eiswoge(q = 1) { return N().add(kugel(5, 20, 12), '#bfe0f4', { k: K.stein }).build({ zelle: 0.6 }); },
 };
 
 // Wahrzeichen auf dem Platz REGIONS[r].wz. fest: Kreise [dx, dz, r], durch die man nicht laufen kann
 export const WZ_A = [
   { r: 6, name: 'salzbogen', fest: [[-9.4, 0, 4.6], [9, 0, 4.6], [-2.7, 7.4, 2.1], [-13.4, 3.2, 1.5], [13, -2.6, 1.5]] },
-  { r: 7, name: 'lavasee', fest: [[0, 0, 5]] },
+  { r: 7, name: 'lavasee', fest: [[0, 0, 6.6], [5.9, 5.0, 1.7], [-7.4, 3.0, 1.9], [-0.9, -8, 1.6], [6.1, -4.9, 1.3]] },
   { r: 8, name: 'eiswoge', fest: [[0, 0, 5]] },
 ];
 // Große, feste Stücke: Parameter für place() in deko.js [Modell, Gebiet, Anzahl, Optionen]
@@ -201,6 +332,11 @@ export const GROSS_A = [
   ['salzsaeule', 6, 54, { clump: 3, spread: 15, s: [0.8, 1.9], solid: 1.15, rund: 3.4 }],
   ['salzkristall', 6, 40, { clump: 2, spread: 9, s: [0.7, 1.5], solid: 1.0, rund: 3, neig: 0.7 }],
   ['salzhaufen', 6, 24, { clump: 4, spread: 11, s: [0.8, 1.25], solid: 1.2, rund: 2.6, neig: 0.6 }],
+  ['glutkessel', 7, 5, { s: [1.4, 1.8], solid: 2.6, rund: 5, tilt: 0.03, fein: 1.3 }],
+  ['glutschlot', 7, 44, { clump: 4, spread: 13, s: [0.8, 1.75], solid: 1.25, rund: 3.6 }],
+  ['glutbasalt', 7, 50, { clump: 3, spread: 15, s: [0.75, 1.8], solid: 1.75, rund: 4 }],
+  ['glutstein', 7, 34, { clump: 2, spread: 10, s: [0.7, 1.7], solid: 1.15, rund: 3, neig: 0.6 }],
+  ['glutkissen', 7, 26, { clump: 2, spread: 11, s: [0.8, 1.6], solid: 1.4, rund: 3, neig: 0.7 }],
 ];
 // Loser Bewuchs, Regeln wie bewuchs() in deko.js
 export function bewuchsA({ saeen, naehe, linie, ruhe, fbm, noise, smooth, wz }) {
@@ -213,4 +349,13 @@ export function bewuchsA({ saeen, naehe, linie, ruhe, fbm, noise, smooth, wz }) 
   saeen('salzscholle', 6, 380, (x, z) => (1 - ruhe(x, z, 3)) * 0.6 + naehe(x, z) * 0.3, { gruppe: 5, weite: 3, s: [0.7, 1.7], sicht: 85 });
   saeen('nelke', 6, 170, (x, z) => naehe(x, z) * 0.6 + linie(x, z, 0.04, 0.1, 4) * 0.3, { wind: 0.05, gruppe: 5, weite: 1.6, s: [1, 1.8], sicht: 100 });
   saeen('kiesel', 6, 220, (x, z) => naehe(x, z) * 0.8, { gruppe: 2, sicht: 75, s: [0.7, 1.6], farben: ['#ffe6e6', '#ffd0d8'] });
+  // Glutschlote: Lachen in den Mulden, Würmer und Farne drängen sich an die warmen Schlote
+  saeen('glutpfuetze', 7, 110, (x, z) => flach(x, z, 2) < 0.12 ? 0.2 + 0.8 * ruhe(x, z, 5) : 0, { gruppe: 1, weite: 5, s: [0.7, 1.7], sicht: 230, neig: 1, platz: 1.2, stempel: 2, fein: 1 });
+  saeen('glutstein', 7, 210, (x, z) => naehe(x, z) + 0.06, { gruppe: 1, weite: 3, s: [0.14, 0.36], sicht: 130, schatten: true, sink: 0.05, platz: 0.3, fein: 0.6 });
+  saeen('glutwurm', 7, 620, (x, z) => naehe(x, z) ** 1.3, { wind: 0.03, gruppe: 4, weite: 1.5, s: [0.7, 1.6], sicht: 120, schatten: true });
+  saeen('glutfarn', 7, 1450, (x, z) => naehe(x, z) * 0.6 + linie(x, z, 0.026, 0.16, 5) * (0.3 + 0.7 * ruhe(x, z, 3)), { wind: 0.045, gruppe: 9, weite: 2.3, s: [0.6, 1.4], sicht: 125, schatten: true, farben: ['#ffffff', '#ffe0c8', '#ffc4d4'] });
+  saeen('glutschwefel', 7, 280, (x, z) => naehe(x, z) * 0.7 + linie(x, z, 0.035, 0.06, 9) * 0.4, { gruppe: 4, weite: 1.5, s: [0.6, 1.5], sicht: 100 });
+  saeen('glutsplitter', 7, 380, (x, z) => (1 - ruhe(x, z, 3)) * 0.5 + naehe(x, z) * 0.4, { gruppe: 3, weite: 2, s: [0.6, 1.5], sicht: 80 });
+  saeen('glutfunken', 7, 340, (x, z) => 0.12 + naehe(x, z), { wind: 0.05, gruppe: 1, s: [0.8, 1.7], sicht: 160, neig: 0 });
+  saeen('kiesel', 7, 260, (x, z) => naehe(x, z) * 0.8 + 0.05, { gruppe: 2, sicht: 75, s: [0.7, 1.7], farben: ['#8a727a', '#a58a88'] });
 }
