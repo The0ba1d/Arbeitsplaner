@@ -37,7 +37,8 @@ export function buildThumbs() {
     ['v1', [M.vehicleGeo.buggy(), ...[[1.05, 0.6, 1.05], [-1.05, 0.6, 1.05], [1.05, 0.6, -1.1], [-1.05, 0.6, -1.1]].map(p => [M.wheelGeo.buggy(), p])], 0.7],
     ['v2', [M.vehicleGeo.gleiter(), [M.propGeo(), [0, 1.75, -1.55]]], 0.7],
     ['v3', [M.vehicleGeo.krabbler(), ...[-1, 1].flatMap(s => [0, 1, 2].map(i => [M.crabLeg(), [s * 1.35, 1.75, -0.8 + i * 0.85], [0, (s < 0 ? Math.PI : 0) + s * (1 - i) * 0.32, 0]])), ...[-1, 1].map(s => [M.crabClaw(), [s * 1.55, 1.9, 1.1], [0, -s * 0.25, 0]])], 0.5],
-    ...BUILD.map((b, i) => ['b' + i, b.id === 'belt' ? [M.beltFrame(), [new THREE.BoxGeometry(1.5, 0.06, 2.4).toNonIndexed(), [0, 0.54, 0]]].map(x => Array.isArray(x) ? [paint(x[0], '#4a5a69'), x[1]] : x) : [M.machineGeo[b.id](), ...(M.machineMove[b.id] ? [[M.machineMove[b.id](), [0, { washer: 1.25, polisher: 1.55, packer: 1.8, balloon: 0.35 }[b.id] || 0, 0], b.id === 'washer' ? [0, 0, Math.PI / 2] : undefined]] : [])], 0.65]),
+    ...['schnecke', 'luftwal'].map((id, i) => ['v' + (4 + i), [M.vehicleGeo[id](), ...M.TEIL_S[id].map(o => [o.f(), o.p])], 0.6]),
+    ...BUILD.map((b, i) => ['b' + i, b.id === 'belt' ? [M.beltFrame(), [new THREE.BoxGeometry(1.5, 0.06, 2.4).toNonIndexed(), [0, 0.54, 0]]].map(x => Array.isArray(x) ? [paint(x[0], '#4a5a69'), x[1]] : x) : [M.machineGeo[b.id](), ...(M.machineMove[b.id] ? [[M.machineMove[b.id](), [0, { washer: 1.25, polisher: 1.55, packer: 1.8, balloon: 0.35, ...M.MOVE_Y }[b.id] || 0, 0], b.id === 'washer' ? [0, 0, Math.PI / 2] : undefined]] : [])], 0.65]),
     ...ITEMS.map((d, i) => ['i' + i, [it(d.id)], 0.4]),
   ]);
 }
@@ -154,7 +155,7 @@ export function tickFloats(dt) { for (let i = fl.length - 1; i >= 0; i--) { cons
 const tags = new Map();
 function tickNames() {
   for (const [s, e] of tags) if (g.peers.get(s)?.name !== e.n) { e.remove(); tags.delete(s); }
-  for (const A of g.peers.values()) { let e = tags.get(A.slot); if (!e) { e = document.createElement('span'); e.textContent = e.n = A.name; e.style.setProperty('--c', COATS[A.slot][0]); $('names').append(e); tags.set(A.slot, e); } const d = A.pos.distanceTo(g.pos); _v.set(A.pos.x, A.pos.y + (A.vehicle === 'krabbler' ? 6 : 3.7), A.pos.z).project(camera); const on = g.mode === 'play' && _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1 && d < 160; e.hidden = !on; if (on) e.style.transform = `translate(${(_v.x * 0.5 + 0.5) * innerWidth}px,${(-_v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-100%) scale(${Math.max(0.75, 1 - d / 400)})`; }
+  for (const A of g.peers.values()) { let e = tags.get(A.slot); if (!e) { e = document.createElement('span'); e.textContent = e.n = A.name; e.style.setProperty('--c', COATS[A.slot][0]); $('names').append(e); tags.set(A.slot, e); } const d = A.pos.distanceTo(g.pos); _v.set(A.pos.x, A.pos.y + ({ krabbler: 6, schnecke: 6, luftwal: 5.5 }[A.vehicle] || 3.7), A.pos.z).project(camera); const on = g.mode === 'play' && _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1 && d < 160; e.hidden = !on; if (on) e.style.transform = `translate(${(_v.x * 0.5 + 0.5) * innerWidth}px,${(-_v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-100%) scale(${Math.max(0.75, 1 - d / 400)})`; }
 }
 
 // ---- Karte

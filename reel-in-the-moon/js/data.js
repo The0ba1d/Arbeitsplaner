@@ -17,20 +17,20 @@ export const REGIONS = [
   { id: 'salz', name: 'Salzterrassen', sub: 'Weiße Stufen, rosa Becken', x: 430, z: -430, r: 130, h: -40.5, amp: 0.7,
     level: -44.5, cost: 6e10, sand: '#fdeeee', sand2: '#f4c9d2', wz: [478, -390, 17, 0.8], fog: '#ffe6ec' },
   { id: 'glut', name: 'Glutschlote', sub: 'Warm von unten, gemütlich von oben', x: 440, z: -715, r: 140, h: -48, amp: 1.5,
-    level: -52.3, cost: 4.5e12, sand: '#8b7476', sand2: '#66505c', wz: [492, -768, 9, 0], fog: '#ffcdae' },
+    level: -52.3, cost: 2.5e12, sand: '#8b7476', sand2: '#66505c', wz: [492, -768, 9, 0], fog: '#ffcdae' },
   { id: 'eis', name: 'Eiswellen', sub: 'Eine Brandung, die nie zu Ende ging', x: 150, z: -665, r: 140, h: -55.6, amp: 1.1,
-    level: -59.8, cost: 3.5e14, sand: '#e4f2fd', sand2: '#b5d9f0', wz: [150, -738, 22, 0], fog: '#e0f3ff' },
+    level: -59.8, cost: 8e13, sand: '#e4f2fd', sand2: '#b5d9f0', wz: [150, -738, 22, 0], fog: '#e0f3ff' },
   { id: 'stadt', name: 'Versunkene Stadt', sub: 'Die Straßen erinnern sich noch', x: -155, z: -545, r: 150, h: -63, amp: 0.7,
-    level: -67, cost: 2.8e16, sand: '#ecd9ae', sand2: '#cfae82', wz: [-208, -602, 27, 0.7], fog: '#ffeac4' },
+    level: -67, cost: 2.5e15, sand: '#ecd9ae', sand2: '#cfae82', wz: [-208, -602, 27, 0.7], fog: '#ffeac4' },
   { id: 'wal', name: 'Walgrund', sub: 'Wo die Riesen träumen', x: -450, z: -420, r: 155, h: -70.5, amp: 1.5,
-    level: -75, cost: 2.2e18, sand: '#cbd6da', sand2: '#97adbd', wz: [-505, -362, 28, 0.6], fog: '#c9e0ee' },
+    level: -75, cost: 1e17, sand: '#cbd6da', sand2: '#97adbd', wz: [-505, -362, 28, 0.6], fog: '#c9e0ee' },
   { id: 'mond', name: 'Mondgarten', sub: 'Näher kommt man nicht heran', x: -430, z: -755, r: 165, h: -78.5, amp: 1.2,
-    level: -83, cost: 1.8e20, sand: '#d3cdf2', sand2: '#a09fdc', wz: [-430, -824, 26, 0], fog: '#cdd0ff' },
+    level: -83, cost: 4e18, sand: '#d3cdf2', sand2: '#a09fdc', wz: [-430, -824, 26, 0], fog: '#cdd0ff' },
 ];
 // wz: Platz des Wahrzeichens [x, z, Radius, Drehung], dort ist der Boden eben und nichts anderes steht im Weg
 export const LETZTES = REGIONS.length - 1, ALT = 6; // letztes Gebiet; so viele hatte die Karte vor dem Ausbau
 
-export const FULLMOON_COST = 1.5e22;
+export const FULLMOON_COST = 2e20;
 
 // Fundstücke. region = Heimatgebiet, w = Häufigkeit, hp = Zähigkeit
 export const ITEMS = [
@@ -72,6 +72,8 @@ export const TOOLS = [
   { id: 'sauger', name: 'Strandsauger', desc: 'Saugt alles an, was nicht festgewachsen ist.', power: 24, radius: 3.7, cost: 22000 },
   { id: 'magnet', name: 'Ankermagnet', desc: 'Selbst Truhen kommen freiwillig mit.', power: 58, radius: 4.2, cost: 600000 },
   { id: 'mondsauger', name: 'Mondsog', desc: 'Ein Stück Gezeitenkraft für unterwegs.', power: 150, radius: 4.8, cost: 2.2e7 },
+  { id: 'harfe', name: 'Gezeitenharfe', desc: 'Ein Akkord, und der Strand räumt sich auf.', power: 420, radius: 5.4, cost: 4e11 },
+  { id: 'sternnetz', name: 'Sternennetz', desc: 'Fängt alles, was glänzt. Sogar Schnuppen.', power: 1500, radius: 6, cost: 1.5e15 },
 ];
 
 export const VEHICLES = [
@@ -79,17 +81,19 @@ export const VEHICLES = [
   { id: 'buggy', name: 'Dünenbuggy', desc: 'Dicke Reifen, dicke Ladefläche.', speed: 2.0, cap: 80, radius: 1.1, power: 1.2, cost: 6500 },
   { id: 'gleiter', name: 'Wattgleiter', desc: 'Luftkissen. Fährt über Watt und Wasser.', speed: 2.6, cap: 240, radius: 1.2, power: 1.5, cost: 240000, hover: true },
   { id: 'krabbler', name: 'Krabbler', desc: 'Sechs Beine, zwei Scheren, ein Fahrersitz.', speed: 2.4, cap: 900, radius: 1.4, power: 2.4, cost: 9e6 },
+  { id: 'schnecke', name: 'Dampfschnecke', desc: 'Trägt ihr Haus und deine ganze Beute.', speed: 2.9, cap: 12000, radius: 1.55, power: 3.4, cost: 1.2e12 },
+  { id: 'luftwal', name: 'Luftwal', desc: 'Ein kleiner Wal, der lieber schwebt als schwimmt.', speed: 3.4, cap: 90000, radius: 1.7, power: 5, cost: 8e15, hover: true },
 ];
 
 export const UPGRADES = [
-  { id: 'tasche', name: 'Größerer Rucksack', desc: 'Mehr Platz für Fundstücke', base: 20, mul: 1.55, max: 50, eff: l => 20 * Math.pow(1.21, l) + l * 6, fmt: v => tx('{0} Plätze', Math.floor(v)) },
+  { id: 'tasche', name: 'Größerer Rucksack', desc: 'Mehr Platz für Fundstücke', base: 20, mul: 1.55, max: 80, eff: l => 20 * Math.pow(1.21, l) + l * 6, fmt: v => tx('{0} Plätze', Math.floor(v)) },
   { id: 'stiefel', name: 'Gummistiefel', desc: 'Schneller zu Fuß und am Steuer', base: 35, mul: 1.9, max: 12, eff: l => 1 + l * 0.07, fmt: v => tx('+{0} % Tempo', Math.round((v - 1) * 100)) },
-  { id: 'kraft', name: 'Kräftige Pfoten', desc: 'Fundstücke lösen sich schneller', base: 30, mul: 1.62, max: 60, eff: l => Math.pow(1.17, l), fmt: v => '×' + dez(v.toFixed(2)) },
+  { id: 'kraft', name: 'Kräftige Pfoten', desc: 'Fundstücke lösen sich schneller', base: 30, mul: 1.62, max: 90, eff: l => Math.pow(1.17, l), fmt: v => '×' + dez(v.toFixed(2)) },
   { id: 'weite', name: 'Langer Arm', desc: 'Größerer Sammelkreis', base: 70, mul: 2.3, max: 12, eff: l => 1 + l * 0.04, fmt: v => tx('+{0} % Radius', Math.round((v - 1) * 100)) },
-  { id: 'handel', name: 'Handelsgeschick', desc: 'Der Markt zahlt besser', base: 120, mul: 1.95, max: 45, eff: l => 1 + l * 0.12, fmt: v => tx('+{0} % Preis', Math.round((v - 1) * 100)) },
+  { id: 'handel', name: 'Handelsgeschick', desc: 'Der Markt zahlt besser', base: 120, mul: 1.95, max: 70, eff: l => 1 + l * 0.12, fmt: v => tx('+{0} % Preis', Math.round((v - 1) * 100)) },
   { id: 'flut', name: 'Reiche Strömung', desc: 'Neues wird schneller angespült', base: 90, mul: 2.1, max: 12, eff: l => 1 + l * 0.2, fmt: v => tx('+{0} % Nachschub', Math.round((v - 1) * 100)) },
   { id: 'band', name: 'Schnelle Bänder', desc: 'Förderbänder laufen flotter', base: 200, mul: 2.2, max: 12, region: 1, eff: l => 1 + l * 0.16, fmt: v => tx('+{0} % Tempo', Math.round((v - 1) * 100)) },
-  { id: 'sammler', name: 'Fleißige Sammler', desc: 'Sammler graben mehr aus', base: 350, mul: 1.95, max: 60, region: 1, eff: l => Math.pow(1.18, l), fmt: v => tx('×{0} Ausbeute', dez(v.toFixed(2))) },
+  { id: 'sammler', name: 'Fleißige Sammler', desc: 'Sammler graben mehr aus', base: 350, mul: 1.95, max: 100, region: 1, eff: l => Math.pow(1.18, l), fmt: v => tx('×{0} Ausbeute', dez(v.toFixed(2))) },
 ];
 
 // Bauteile. Jedes Bauteil ist ein Feld, durch das Ware laufen kann.
@@ -102,7 +106,9 @@ export const BUILD = [
   { id: 'balloon', name: 'Ballonpost', desc: 'Verkauft vor Ort, zahlt 70 %', cost: 2400, mul: 1.9, region: 2, pay: 0.7 },
   { id: 'polisher', name: 'Polierwerk', desc: 'Bringt alles zum Glänzen', cost: 14000, mul: 1.7, region: 2, mult: 2, flag: 2 },
   { id: 'packer', name: 'Packstation', desc: 'Mit Schleife ist es ein Geschenk', cost: 380000, mul: 1.7, region: 3, mult: 2.5, flag: 4 },
-  { id: 'cross', name: 'Kreuzung', desc: 'Entsteht von selbst', cost: 8, mul: 1, region: 0, hidden: true }, // neue Bauteile immer hinten anhängen: Spielstände merken sich die Nummer
+  { id: 'cross', name: 'Kreuzung', desc: 'Entsteht von selbst', cost: 8, mul: 1, region: 0, hidden: true },
+  { id: 'ofen', name: 'Glasurofen', desc: 'Brennt eine feine Glasur darauf', cost: 2.5e10, mul: 1.7, region: 6, mult: 3, flag: 8 },
+  { id: 'praege', name: 'Mondpresse', desc: 'Prägt einen kleinen Mond hinein', cost: 2e14, mul: 1.7, region: 9, mult: 4, flag: 16 }, // neue Bauteile immer hinten anhängen: Spielstände merken sich die Nummer
 ];
 export const BD = Object.fromEntries(BUILD.map(b => [b.id, b]));
 export const COLLECTOR_RATE = 0.45;
